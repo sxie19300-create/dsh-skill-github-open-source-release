@@ -4,6 +4,28 @@ All notable changes to this project are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project adheres to
 [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.0.3] — 2026-12-10
+
+### Fixed
+
+- **The release-branch procedure could publish files the whitelist excluded.** `git checkout --orphan
+  <branch> <start-point>` first moves the index and working tree to the start point, so the index is
+  already populated with that commit's entire tree. Adding a whitelist with `git add <paths>` does not
+  unstage the rest, and the following `git commit` publishes the whole index. Reproduced: a base commit
+  containing `README.md`, `INTERNAL.md` and `.env`, with only `README.md` whitelisted, committed all
+  three. The procedure now clears the index first (`git read-tree --empty`, equivalent to
+  `git rm -r --cached .`) and keeps the working tree intact.
+
+### Added
+
+- **`scripts/staged-check.mjs`** — turns the whitelist from a promise into a gate. Compares
+  `git diff --cached --name-only` against a `.publish-allow` file (comments, `!` exclusions, `dir/`
+  prefixes), fails on staged files outside the whitelist, and also fails on whitelist entries that match
+  nothing (a typo would silently under-publish). Tolerates a UTF-8 BOM, which PowerShell's
+  `Out-File -Encoding utf8` writes by default.
+- 8 tests covering parsing, prefix matching, exclusions, the exact orphan leak, unused entries and
+  argument parsing.
+
 ## [1.0.2] — 2026-12-10
 
 ### Fixed

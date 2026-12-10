@@ -13,6 +13,7 @@ whenToUse: 用户要求把一个本地仓库作为公开开源项目发布到 Gi
 | 脚本 | 作用 |
 | --- | --- |
 | `scripts/scan-tree.mjs` | 扫密钥、本机路径、个人邮箱、私有 provider 名；支持 `--stdin` 扫 `git log -p` |
+| `scripts/staged-check.mjs` | 核对发布分支的暂存清单是否与白名单完全一致，防止白名单外文件被一起提交 |
 | `scripts/gh-api.mjs` | 免 gh 的 REST 助手：建仓/设 topics/建 Release/改 Release/盯 CI/发布后核验 |
 | `templates/release-body.md` | Release 正文骨架，替换 `{{...}}` 后 `--body-file` 喂给 `create-release` |
 
@@ -63,14 +64,38 @@ node scripts/scan-tree.mjs <repo> --extra "my-provider-name,other-private-name"
 ## 4. 干净发布分支（不碰 master）
 
 ```powershell
-git checkout --orphan public <可发布的基线提交>   # 索引与工作区 = 该提交的树，尚无提交
-# 只显式添加要发布的路径，绝不 git add -A（会卷进别的会话的改动）
+# 1) 建孤儿分支。注意：带起点时 git 会先把索引与工作区切到该提交，
+#    所以基线提交里的**所有文件都已经在索引里待提交**。
+git checkout --orphan public <可发布的基线提交>
+
+# 2) 清空索引、保留工作区（漏掉这步 = 白名单形同虚设）
+git read-tree --empty            # 等价写法：git rm -r --cached .
+
+# 3) 只加白名单里的路径（绝不 git add -A / git commit -a）
 git add README.md LICENSE .github scripts tests package.json
-git diff --cached --name-only   # 逐条确认
+
+# 4) 核对暂存清单必须与白名单完全一致，不一致就拒绝提交
+git diff --cached --name-only > staged.txt
+node scripts/staged-check.mjs --staged staged.txt --allow .publish-allow
+
 git commit -m "chore: prepare public release"
 ```
 
-`--orphan` 之后不要 `git reset`：索引已经是基线树，再 reset 反而会把文件退回未跟踪状态。
+`.publish-allow` 是允许公开的路径清单（`#` 注释、`!` 排除、结尾 `/` 表示整个目录）：
+
+```
+README.md
+LICENSE
+package.json
+.github/
+scripts/
+tests/
+!docs/internal.md
+```
+
+**为什么必须先 `git read-tree --empty`**：`git checkout --orphan <branch> <start-point>` 的语义是"先切到起点提交、再切到未出生分支"，索引里因此装满了起点的全部文件。此时 `git add <白名单>` 只做加法、不会取消其余文件的暂存，紧接着的 `git commit` 会把**整个索引**提交出去——白名单之外的内部文件、`.env`、草稿全部随之上线。`staged-check` 把这条纪律变成可执行的门禁：暂存清单里出现白名单之外的路径就直接判失败。
+
+清空索引后那些文件在工作区仍是未跟踪状态，属于正常现象；提交完成后按需删除或加入 `.gitignore`。
 
 不允许在共享工作区执行 `git reset --hard`：会连带回滚其他会话未提交的改动。需要干净副本时用：
 

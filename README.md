@@ -6,7 +6,7 @@
 Take a local repository to a public GitHub release — without `gh`, and without accidentally publishing a token, a home directory, or a colleague's name.
 
 [![license](https://img.shields.io/badge/license-MIT-green.svg)](LICENSE)
-[![tests](https://img.shields.io/badge/tests-28%20passing-brightgreen.svg)](#development)
+[![tests](https://img.shields.io/badge/tests-36%20passing-brightgreen.svg)](#development)
 [![node](https://img.shields.io/badge/node-%3E%3D22-informational.svg)](#requirements)
 [![CI](https://github.com/sxie19300-create/dsh-skill-github-open-source-release/actions/workflows/ci.yml/badge.svg)](https://github.com/sxie19300-create/dsh-skill-github-open-source-release/actions/workflows/ci.yml)
 
@@ -31,6 +31,7 @@ proving the working tree is clean of secrets and personal data.
 | --- | --- |
 | `SKILL.md` | The eight-step procedure the agent follows, with the hard-won pitfalls |
 | `scripts/scan-tree.mjs` | Sanitization scan: secrets, home paths, personal e-mail, private provider names |
+| `scripts/staged-check.mjs` | Verifies a release branch's staged list against a publishing whitelist, so an orphan branch cannot leak files staged by its start point |
 | `scripts/gh-api.mjs` | REST helper: create repo, set topics, create/patch a Release, watch CI, verify |
 | `templates/release-body.md` | Release body skeleton with `{{placeholders}}` |
 
@@ -85,6 +86,19 @@ node scripts/scan-tree.mjs .
 git log -p --all | node scripts/scan-tree.mjs --stdin
 node scripts/scan-tree.mjs . --extra "internal-provider-name"
 ```
+
+Staged-list gate, before committing a release branch:
+
+```bash
+git diff --cached --name-only > staged.txt
+node scripts/staged-check.mjs --staged staged.txt --allow .publish-allow
+```
+
+`git checkout --orphan <branch> <start-point>` leaves the index populated with the start point's tree,
+so every file of the base commit is already staged. Adding a whitelist does not unstage the rest, and
+the next commit publishes everything. Clear the index first (`git read-tree --empty`), then let
+`staged-check` prove the staged list matches the whitelist exactly — extras and typo'd entries both
+fail the run.
 
 Exit codes: `0` clean, `1` findings, `2` usage error.
 
