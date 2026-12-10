@@ -4,6 +4,17 @@ All notable changes to this project are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project adheres to
 [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.0.1] — 2026-12-10
+
+### Fixed
+
+- **`watch-ci --sha` was rejected as an unknown option.** The flag was documented in the help text
+  and used by the CI watch loop, but `--sha` was missing from the parser's known-option table, so the
+  command exited `2` before doing anything. Found by using the published release on a live repository
+  — the smoke test in CI never exercised that flag.
+- Added a regression test that walks every `--option` printed by the help text and asserts the parser
+  accepts it, so a documented flag can no longer be unreachable.
+
 ## [1.0.0] — 2026-12-10
 
 First public release. Extracted from a real end-to-end publishing session, including the failures

@@ -30,7 +30,7 @@ export class UsageError extends Error {}
 const FLAGS = new Set(['help', 'private', 'draft', 'dry-run'])
 const KNOWN = new Set([
   'repo', 'name', 'description', 'topics', 'owner', 'tag', 'body-file', 'target',
-  'replace-sha', 'timeout-min', 'badges',
+  'replace-sha', 'timeout-min', 'badges', 'sha',
 ])
 
 /**

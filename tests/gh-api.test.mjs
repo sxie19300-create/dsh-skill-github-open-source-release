@@ -72,3 +72,13 @@ test('exposes every documented command', () => {
 test('help mentions the token contract', () => {
   assert.match(HELP, /GH_TOKEN/u)
 })
+
+test('every option documented in the help text is accepted by the parser', () => {
+  // Regression: `--sha` was documented in HELP and used by watch-ci but missing
+  // from the known-option table, so the command exited 2 with "unknown option".
+  const documented = new Set([...HELP.matchAll(/--([a-z][a-z-]*)/gu)].map(m => m[1]))
+  assert.ok(documented.size > 0)
+  for (const option of documented) {
+    assert.doesNotThrow(() => parseArgs([`--${option}`, 'value']), `--${option} is documented but rejected`)
+  }
+})

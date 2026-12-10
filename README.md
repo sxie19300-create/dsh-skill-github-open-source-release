@@ -6,7 +6,7 @@
 Take a local repository to a public GitHub release — without `gh`, and without accidentally publishing a token, a home directory, or a colleague's name.
 
 [![license](https://img.shields.io/badge/license-MIT-green.svg)](LICENSE)
-[![tests](https://img.shields.io/badge/tests-20%20passing-brightgreen.svg)](#development)
+[![tests](https://img.shields.io/badge/tests-21%20passing-brightgreen.svg)](#development)
 [![node](https://img.shields.io/badge/node-%3E%3D22-informational.svg)](#requirements)
 [![CI](https://github.com/sxie19300-create/dsh-skill-github-open-source-release/actions/workflows/ci.yml/badge.svg)](https://github.com/sxie19300-create/dsh-skill-github-open-source-release/actions/workflows/ci.yml)
 
@@ -107,7 +107,7 @@ that ships this scanner should stay clean under its own scan, and the CI job enf
 
 ```bash
 npm run check    # node --check on both scripts
-npm test         # node --test, 20 tests, no network
+npm test         # node --test, 21 tests, no network
 npm run verify   # both
 ```
 
