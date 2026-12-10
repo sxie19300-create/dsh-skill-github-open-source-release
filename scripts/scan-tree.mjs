@@ -5,6 +5,16 @@
  * Finds secrets, local filesystem paths, personal e-mail addresses and
  * caller-supplied private names that must not reach a public repository.
  *
+ * Design rules learned the hard way:
+ *   - Dotfiles are scanned. `.env`, `.npmrc`, `.pypirc`, `.netrc`, `.git-credentials`
+ *     are exactly where credentials live; skipping "hidden" entries silently
+ *     skipped the most valuable targets.
+ *   - Credential-bearing hidden directories (`.aws`, `.ssh`, `.docker`, `.kube`)
+ *     are scanned too.
+ *   - Anything that could not be read or was too large to read is reported as
+ *     `not-scanned`, never silently skipped. A clean result must mean "read
+ *     everything and found nothing", not "did not look".
+ *
  * CLI:
  *   node scan-tree.mjs <path>
  *   node scan-tree.mjs <path> --extra "my-provider-name,other-name"
@@ -17,12 +27,32 @@ import { readdir, readFile, stat } from 'node:fs/promises'
 import { join, extname, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 
+/** Extensions that are read as text. */
 export const TEXT_EXT = new Set([
   '.ts', '.tsx', '.js', '.mjs', '.cjs', '.json', '.md', '.yml', '.yaml', '.txt',
   '.sh', '.ps1', '.py', '.toml', '.ini', '.cfg', '.env', '.html', '.css', '.xml',
+  '.pem', '.key', '.crt', '.cer', '.conf', '.properties', '.service', '.tf', '.tfvars',
 ])
 
-export const SKIP_DIRS = new Set(['.git', 'node_modules', 'dist', 'build', '.next', '.cache', 'coverage'])
+/** Extensions never read; a secret scanner is not useful on binary payloads. */
+export const BINARY_EXT = new Set([
+  '.png', '.jpg', '.jpeg', '.gif', '.webp', '.ico', '.bmp', '.pdf', '.zip', '.gz',
+  '.tgz', '.tar', '.7z', '.rar', '.exe', '.dll', '.so', '.dylib', '.woff', '.woff2',
+  '.ttf', '.otf', '.eot', '.mp3', '.mp4', '.mov', '.wav', '.webm', '.wasm', '.jar',
+  '.class', '.p12', '.pfx', '.jks', '.sqlite', '.db', '.node', '.asar',
+])
+
+/**
+ * Directories that are not part of the published tree and are expensive to walk.
+ * This is an explicit list: a directory is never skipped merely for starting with a dot.
+ */
+export const SKIP_DIRS = new Set([
+  '.git', 'node_modules', 'dist', 'build', 'out', '.next', '.nuxt', '.turbo',
+  '.parcel-cache', '.cache', '.venv', 'venv', '.pnpm-store', 'coverage', '.yarn', 'vendor',
+])
+
+/** File names that hold credentials regardless of extension. */
+const SENSITIVE_NAME = /^(?:credentials|config|id_(?:rsa|ed25519|ecdsa|dsa)|known_hosts|netrc)$/iu
 
 const MAX_BYTES = 2 * 1024 * 1024
 
@@ -42,6 +72,7 @@ export const RULES = [
   { id: 'github-pat', severity: 'critical', re: /\bgithub_pat_[A-Za-z0-9_]{20,}\b/gu },
   { id: 'provider-key', severity: 'critical', re: /\bsk-[A-Za-z0-9]{20,}\b/gu },
   { id: 'aws-key', severity: 'critical', re: /\bAKIA[0-9A-Z]{16}\b/gu },
+  { id: 'npm-token', severity: 'critical', re: /\b(?:npm|_authToken)\s*[=:]\s*['"]?[A-Za-z0-9._-]{20,}/giu },
   { id: 'private-key', severity: 'critical', re: /-----BEGIN [A-Z ]*PRIVATE KEY-----/gu },
   { id: 'bearer-token', severity: 'critical', re: /\bBearer\s+[A-Za-z0-9._-]{24,}/gu },
   {
@@ -64,7 +95,7 @@ function isAllowed(line, match) {
 }
 
 /**
- * Scan one block of text and append findings.
+ * Scan one block of text and return findings.
  * @param {string} label - file path or `<stdin>` shown in the report.
  * @param {string} text - full text to scan.
  * @param {string[]} [extraNames] - private names that must not appear anywhere.
@@ -96,36 +127,57 @@ export function scanText(label, text, extraNames = []) {
 }
 
 /**
+ * Decide whether a file's contents should be read.
+ * Dotfiles are included: `.env`, `.npmrc`, `.pypirc` and friends are the point.
+ * @param {string} name - base name.
+ * @returns {boolean}
+ */
+export function isScannable(name) {
+  const ext = extname(name).toLowerCase()
+  if (BINARY_EXT.has(ext)) return false
+  if (TEXT_EXT.has(ext)) return true
+  if (name.startsWith('.')) return true
+  return SENSITIVE_NAME.test(name)
+}
+
+/**
  * Collect scannable text files under a directory.
  * @param {string} dir - directory to walk.
+ * @param {{skips?: Array<{path: string, reason: string}>}} [options]
  * @returns {Promise<string[]>}
  */
-export async function walk(dir) {
+export async function walk(dir, options = {}) {
   const out = []
-  await collect(dir, out)
+  await collect(dir, out, options.skips ?? [])
   return out
 }
 
-async function collect(dir, out) {
+async function collect(dir, out, skips) {
   let entries
   try {
     entries = await readdir(dir, { withFileTypes: true })
-  } catch {
+  } catch (error) {
+    skips.push({ path: dir, reason: `unreadable-directory: ${error.code ?? 'unknown'}` })
     return
   }
   for (const entry of entries) {
-    if (entry.name.startsWith('.') && entry.name !== '.github') continue
     const full = join(dir, entry.name)
     if (entry.isDirectory()) {
-      if (!SKIP_DIRS.has(entry.name)) await collect(full, out)
+      // Explicit noise list only: hidden directories such as .aws/.ssh/.docker stay in scope.
+      if (!SKIP_DIRS.has(entry.name)) await collect(full, out, skips)
       continue
     }
-    if (!entry.isFile() || !TEXT_EXT.has(extname(entry.name))) continue
+    if (entry.isSymbolicLink()) continue
+    if (!entry.isFile() || !isScannable(entry.name)) continue
     try {
       const info = await stat(full)
-      if (info.size <= MAX_BYTES) out.push(full)
-    } catch {
-      /* unreadable file: skip */
+      if (info.size > MAX_BYTES) {
+        skips.push({ path: full, reason: `oversized: ${info.size} bytes` })
+        continue
+      }
+      out.push(full)
+    } catch (error) {
+      skips.push({ path: full, reason: `unreadable-file: ${error.code ?? 'unknown'}` })
     }
   }
 }
@@ -134,27 +186,34 @@ async function collect(dir, out) {
  * Scan a file or directory tree.
  * @param {string} target - file or directory path.
  * @param {{extraNames?: string[]}} [options]
- * @returns {Promise<{scanned: number, findings: ReturnType<typeof scanText>}>}
+ * @returns {Promise<{scanned: number, findings: ReturnType<typeof scanText>, skips: Array<{path: string, reason: string}>}>}
  */
 export async function scanPath(target, options = {}) {
   const extraNames = options.extraNames ?? []
   const info = await stat(target).catch(() => undefined)
   if (info === undefined) throw new Error(`${target} does not exist`)
-  const files = info.isDirectory() ? await walk(target) : [target]
+  const skips = []
+  const files = info.isDirectory() ? await walk(target, { skips }) : [target]
   const findings = []
   for (const file of files) {
     let text
     try {
       text = await readFile(file, 'utf8')
-    } catch {
+    } catch (error) {
+      skips.push({ path: file, reason: `unreadable-file: ${error.code ?? 'unknown'}` })
       continue
     }
     findings.push(...scanText(file, text, extraNames))
   }
-  return { scanned: files.length, findings }
+  // Unread or oversized entries are findings, not silence: a clean run must mean
+  // "read everything and found nothing".
+  for (const skip of skips) {
+    findings.push({ label: skip.path, line: 0, id: 'not-scanned', severity: 'medium', value: skip.reason })
+  }
+  return { scanned: files.length, findings, skips }
 }
 
-/** Sort findings for stable reporting. */
+/** Sort findings for stable reporting: by severity, then by path. */
 export function sortFindings(findings) {
   return [...findings].sort(
     (a, b) => SEVERITY_ORDER[a.severity] - SEVERITY_ORDER[b.severity] || a.label.localeCompare(b.label),
@@ -163,7 +222,7 @@ export function sortFindings(findings) {
 
 export function formatFindings(findings) {
   return sortFindings(findings)
-    .map(f => `${f.severity.toUpperCase().padEnd(8)} ${f.id.padEnd(16)} ${f.label}:${f.line}  ${f.value}`)
+    .map(f => `${f.severity.toUpperCase().padEnd(8)} ${f.id.padEnd(16)} ${f.label}${f.line > 0 ? `:${f.line}` : ''}  ${f.value}`)
     .join('\n')
 }
 
@@ -177,14 +236,27 @@ function parseArgv(argv) {
   return args
 }
 
+function names(extra) {
+  return (extra ?? '').split(',').map(s => s.trim()).filter(Boolean)
+}
+
+function report(findings) {
+  if (findings.length === 0) {
+    console.log('clean: read every scannable file, found no secrets, local paths or personal identifiers')
+    process.exit(0)
+  }
+  console.log(formatFindings(findings))
+  console.log(`\n${findings.length} finding(s) — replace with placeholders or remove before publishing`)
+  process.exit(1)
+}
+
 async function main() {
   const args = parseArgv(process.argv.slice(2))
 
   if (args.stdin === true) {
     const chunks = []
     for await (const chunk of process.stdin) chunks.push(chunk)
-    const findings = scanText('<stdin>', Buffer.concat(chunks).toString('utf8'), names(args.extra))
-    return report(findings)
+    return report(scanText('<stdin>', Buffer.concat(chunks).toString('utf8'), names(args.extra)))
   }
 
   const target = args._[0]
@@ -192,23 +264,9 @@ async function main() {
     console.error('usage: node scan-tree.mjs <path> [--extra "name1,name2"] | --stdin')
     process.exit(2)
   }
-  const { scanned, findings } = await scanPath(target, { extraNames: names(args.extra) })
-  console.log(`scanned ${scanned} text files`)
+  const { scanned, findings, skips } = await scanPath(target, { extraNames: names(args.extra) })
+  console.log(`scanned ${scanned} text files${skips.length > 0 ? `, could not read ${skips.length} entr${skips.length === 1 ? 'y' : 'ies'}` : ''}`)
   return report(findings)
-}
-
-function names(extra) {
-  return (extra ?? '').split(',').map(s => s.trim()).filter(Boolean)
-}
-
-function report(findings) {
-  if (findings.length === 0) {
-    console.log('clean: no secrets, local paths or personal identifiers found')
-    process.exit(0)
-  }
-  console.log(formatFindings(findings))
-  console.log(`\n${findings.length} finding(s) — replace with placeholders or remove before publishing`)
-  process.exit(1)
 }
 
 const invokedDirectly = process.argv[1] !== undefined

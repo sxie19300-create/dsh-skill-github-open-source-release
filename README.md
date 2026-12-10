@@ -6,7 +6,7 @@
 Take a local repository to a public GitHub release — without `gh`, and without accidentally publishing a token, a home directory, or a colleague's name.
 
 [![license](https://img.shields.io/badge/license-MIT-green.svg)](LICENSE)
-[![tests](https://img.shields.io/badge/tests-21%20passing-brightgreen.svg)](#development)
+[![tests](https://img.shields.io/badge/tests-28%20passing-brightgreen.svg)](#development)
 [![node](https://img.shields.io/badge/node-%3E%3D22-informational.svg)](#requirements)
 [![CI](https://github.com/sxie19300-create/dsh-skill-github-open-source-release/actions/workflows/ci.yml/badge.svg)](https://github.com/sxie19300-create/dsh-skill-github-open-source-release/actions/workflows/ci.yml)
 
@@ -95,13 +95,19 @@ Exit codes: `0` clean, `1` findings, `2` usage error.
 | Class | Examples |
 | --- | --- |
 | Credentials | GitHub tokens, `github_pat_…`, provider-style `sk-…` keys, AWS key ids, private key headers, bearer tokens, `password: …` assignments |
-| Local identity | `C:\Users\<name>\…`, `/home/<name>/…`, Windows workspace paths |
+| Local identity | `C:\\Users\\<name>\\…`, `/home/<name>/…`, Windows workspace paths |
+| Credential homes | `.env`, `.env.*`, `.npmrc`, `.pypirc`, `.netrc`, `.git-credentials`, `.aws/credentials`, `.ssh/*` |
 | Personal data | e-mail addresses, except `users.noreply.github.com` and `example.com` |
 | Private names | anything passed with `--extra` |
 
 Documented placeholders (`<DSH_HOME>`, `<repo>`, `C:/Users/<user>`, `127.0.0.1`) are allowed, and test
 fixtures built at runtime (`'ghp_' + 'a'.repeat(30)`) do not trip the rules. That matters: a repository
 that ships this scanner should stay clean under its own scan, and the CI job enforces exactly that.
+
+Anything the scanner could not read — an unreadable file, an unreadable directory, or a file over the
+2 MiB cap — is reported as a `not-scanned` finding with a non-zero exit. A `clean` result means
+*read everything and found nothing*, not *did not look*. Dotfiles are in scope: `.env`, `.npmrc`,
+`.pypirc` and `.git-credentials` are usually where the leak actually is.
 
 ## Development
 

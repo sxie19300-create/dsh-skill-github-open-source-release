@@ -44,6 +44,8 @@ node scripts/scan-tree.mjs <repo> --extra "my-provider-name,other-private-name"
 
 命中必须处理：真实密钥、`C:\Users\<name>` / `/home/<name>` 本机路径、私人 provider/model 名、个人邮箱、个人 profile 拷贝。处置方式：密钥作废重发；路径与 provider 名替换为占位符（`<DSH_HOME>`、`<repo>`、`<custom-provider>`）。
 
+扫描范围包括 dotfile 与凭据目录（`.env*`、`.npmrc`、`.pypirc`、`.git-credentials`、`.aws`、`.ssh`）；读不到或超过 2 MiB 的条目会作为 `not-scanned` 报出来并让退出码非 0。所以 `clean` 的含义是"读完了、没发现"，不是"没看"——它也不能替代对被泄露密钥的轮换。
+
 测试夹具要**在运行时拼出来**（如 `'ghp_' + 'a'.repeat(30)`），不要写完整字面量，否则扫描器每次都报、也容易被真实密钥扫描器误伤。
 
 **用户不接受重写历史时**：保留 `master` 完整开发历史，另建干净的单提交 `public` 分支用于发布（见 §4），历史里的旧路径就不会出现在默认分支上。

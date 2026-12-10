@@ -4,6 +4,28 @@ All notable changes to this project are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project adheres to
 [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.0.2] — 2026-12-10
+
+### Fixed
+
+- **The scanner skipped dotfiles, which is exactly where credentials live.** The walker skipped every
+  entry whose name starts with `.` (with `.github` as the only exception), so `.env`, `.env.local`,
+  `.npmrc`, `.pypirc`, `.netrc` and `.git-credentials` were never read — while the same secret in a
+  `.js` file next to them was reported. The skip now applies to an explicit noise-directory list
+  (`.git`, `node_modules`, build outputs, caches, virtualenvs) and never to a file for being hidden.
+  Credential-bearing hidden directories (`.aws`, `.ssh`, `.docker`, `.kube`) are scanned as well.
+- **Unreadable and oversized entries were skipped silently**, so a permission problem or a large file
+  could still yield `clean`. They are now reported as `not-scanned` findings with a non-zero exit.
+- Added the `npm-token` rule for `_authToken=` lines, plus `.pem`, `.key`, `.crt` and `.conf` to the
+  text extensions so PEM blocks and config files are actually read.
+
+### Changed
+
+- A clean result now prints what it means: "read every scannable file, found no secrets, local paths
+  or personal identifiers". The report distinguishes findings from unscanned entries.
+- Seven new tests cover dotfiles, `.npmrc` tokens, `.aws/credentials`, `.git` remaining skipped,
+  oversized files, binary files staying quiet, and the file-selection predicate.
+
 ## [1.0.1] — 2026-12-10
 
 ### Fixed

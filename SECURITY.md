@@ -26,15 +26,27 @@ The scan is heuristic and pattern-based. A clean result means *nothing matched t
 skipping rotation of a key you know leaked.
 
 Known blind spots: secrets split across string concatenation, secrets encoded or base64'd, credentials
-inside binary files (binary extensions are skipped), and private identifiers that were not passed with
-`--extra`.
+inside binary files (binary extensions are skipped, though skipping is at least visible in the file
+list you can diff against `git ls-files`), and private identifiers that were not passed with `--extra`.
 
 ## Filesystem behaviour
 
-- Reads text files up to 2 MiB, skips `.git`, `node_modules`, `dist`, `build`, `.next`, `.cache`,
-  `coverage`, and skips dot-directories except `.github`.
+- Reads text files up to 2 MiB.
+- **Dotfiles are scanned**, because that is where credentials live: `.env`, `.env.*`, `.npmrc`,
+  `.pypirc`, `.netrc`, `.git-credentials`, `.docker/config.json`.
+- **Credential-bearing hidden directories are scanned**: `.aws`, `.ssh`, `.docker`, `.kube`, and any
+  other dot-directory that is not on the noise list.
+- Skipped by name only, as noise rather than content: `.git`, `node_modules`, `dist`, `build`, `out`,
+  `.next`, `.nuxt`, `.turbo`, `.parcel-cache`, `.cache`, `.venv`, `venv`, `.pnpm-store`, `coverage`,
+  `.yarn`, `vendor`.
+- Binary extensions (`png`, `zip`, `exe`, `wasm`, …) are not read; that is deliberate, not a claim
+  that they are safe.
+- **Anything not read is reported.** An unreadable file, an unreadable directory, or a file over the
+  size cap produces a `not-scanned` finding and a non-zero exit. A `clean` result therefore means
+  *read everything and found nothing*, never *did not look*.
 - Never writes, moves, or deletes anything. It only reads and reports.
-- Exit codes are meaningful for automation: `0` clean, `1` findings, `2` usage error.
+- Exit codes are meaningful for automation: `0` clean, `1` findings (including `not-scanned`),
+  `2` usage error.
 
 ## Reporting a vulnerability
 

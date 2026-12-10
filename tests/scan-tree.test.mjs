@@ -1,7 +1,11 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 
-import { scanText, formatFindings } from '../scripts/scan-tree.mjs'
+import { mkdtemp, mkdir, rm, writeFile } from 'node:fs/promises'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+
+import { scanText, scanPath, isScannable, formatFindings } from '../scripts/scan-tree.mjs'
 
 /**
  * Fixtures are assembled at runtime on purpose: writing a full token or a real
@@ -71,4 +75,78 @@ test('orders critical findings before medium ones', () => {
 
 test('ignores empty input', () => {
   assert.deepEqual(scanText('fixture.txt', ''), [])
+})
+
+async function withTempDir(body) {
+  const dir = await mkdtemp(join(tmpdir(), 'scan-tree-'))
+  try {
+    await body(dir)
+  } finally {
+    await rm(dir, { recursive: true, force: true })
+  }
+}
+
+test('scans dotfiles such as .env, where credentials usually live', async () => {
+  await withTempDir(async dir => {
+    await writeFile(join(dir, '.env'), `API_KEY=${token}\n`, 'utf8')
+    const { findings } = await scanPath(dir)
+    assert.ok(findings.some(f => f.id === 'github-token'), 'a token in .env must be found')
+  })
+})
+
+test('scans .npmrc auth tokens', async () => {
+  await withTempDir(async dir => {
+    await writeFile(join(dir, '.npmrc'), `//registry.npmjs.org/:_authToken=${'a'.repeat(36)}\n`, 'utf8')
+    const { findings } = await scanPath(dir)
+    assert.ok(findings.some(f => f.id === 'npm-token'))
+  })
+})
+
+test('scans credential-bearing hidden directories', async () => {
+  await withTempDir(async dir => {
+    await mkdir(join(dir, '.aws'))
+    await writeFile(join(dir, '.aws', 'credentials'), `aws_access_key_id = AKIA${'A'.repeat(16)}\n`, 'utf8')
+    const { findings } = await scanPath(dir)
+    assert.ok(findings.some(f => f.id === 'aws-key'))
+  })
+})
+
+test('still skips .git, which is noise rather than content', async () => {
+  await withTempDir(async dir => {
+    await mkdir(join(dir, '.git'))
+    await writeFile(join(dir, '.git', 'config'), `token = ${token}\n`, 'utf8')
+    const { findings } = await scanPath(dir)
+    assert.deepEqual(findings, [])
+  })
+})
+
+test('reports unreadable or oversized entries instead of silently passing', async () => {
+  await withTempDir(async dir => {
+    await writeFile(join(dir, 'huge.md'), 'a'.repeat(3 * 1024 * 1024), 'utf8')
+    const { findings, skips } = await scanPath(dir)
+    assert.equal(skips.length, 1)
+    assert.equal(findings.length, 1)
+    assert.equal(findings[0].id, 'not-scanned')
+    assert.equal(findings[0].line, 0)
+  })
+})
+
+test('skips binaries without reporting them as unscanned', async () => {
+  await withTempDir(async dir => {
+    await writeFile(join(dir, 'logo.png'), Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a]))
+    const { findings, skipped } = await scanPath(dir)
+    assert.deepEqual(findings, [])
+    assert.equal(skipped, undefined)
+  })
+})
+
+test('isScannable treats dotfiles as text and binary extensions as opaque', () => {
+  assert.equal(isScannable('.env'), true)
+  assert.equal(isScannable('.env.local'), true)
+  assert.equal(isScannable('.pypirc'), true)
+  assert.equal(isScannable('.editorconfig'), true)
+  assert.equal(isScannable('id_rsa'), true)
+  assert.equal(isScannable('cert.pem'), true)
+  assert.equal(isScannable('logo.png'), false)
+  assert.equal(isScannable('archive.tgz'), false)
 })
