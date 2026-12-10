@@ -1,0 +1,35 @@
+{
+  "name": "dsh-skill-github-open-source-release",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "A DeepSeek Harness skill that takes a local repository to a public GitHub release without the gh CLI: sanitization scan, open-source packaging, clean release branch, CI rehearsal, repo creation, tag, Release and CI watch.",
+  "license": "MIT",
+  "author": "sxie19300-create",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/sxie19300-create/dsh-skill-github-open-source-release.git"
+  },
+  "homepage": "https://github.com/sxie19300-create/dsh-skill-github-open-source-release#readme",
+  "bugs": {
+    "url": "https://github.com/sxie19300-create/dsh-skill-github-open-source-release/issues"
+  },
+  "keywords": [
+    "dsh",
+    "dsh-skill",
+    "deepseek-harness",
+    "github",
+    "open-source",
+    "release",
+    "automation",
+    "cli"
+  ],
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "check": "node --check scripts/gh-api.mjs && node --check scripts/scan-tree.mjs",
+    "test": "node --test",
+    "verify": "npm run check && npm test"
+  }
+}

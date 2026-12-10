@@ -1,0 +1,56 @@
+name: CI
+
+on:
+  push:
+    branches: [main, master]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    name: check & test (node ${{ matrix.node }})
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        node: [22, 24]
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: ${{ matrix.node }}
+
+      - name: Syntax check
+        run: npm run check
+
+      - name: Unit tests
+        run: npm test
+
+      - name: CLI smoke (--help must exit 0 without a token)
+        run: |
+          node scripts/gh-api.mjs --help > /dev/null
+          node scripts/gh-api.mjs create-repo --name demo --topics a,b --dry-run
+
+  sanitization:
+    name: repository is clean of secrets and personal data
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+
+      # The working tree must be clean ...
+      - name: Scan working tree
+        run: node scripts/scan-tree.mjs .
+
+      # ... and so must every commit, which is the part a local scan misses.
+      - name: Scan full history
+        run: git log -p --all | node scripts/scan-tree.mjs --stdin

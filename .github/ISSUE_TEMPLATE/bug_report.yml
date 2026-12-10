@@ -1,0 +1,60 @@
+name: Bug report
+description: The scan misses something it should catch, or a command behaves differently from the docs
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        **Do not paste a real token, a real home path, or lines from a private repository.**
+        Reproduce with a synthetic value: `'ghp_' + 'a'.repeat(30)` is enough.
+
+  - type: input
+    id: version
+    attributes:
+      label: Version or commit
+      description: From `CHANGELOG.md`, or the commit you cloned.
+    validations:
+      required: true
+
+  - type: input
+    id: node
+    attributes:
+      label: Node.js version
+      placeholder: "22.20.0"
+    validations:
+      required: true
+
+  - type: dropdown
+    id: area
+    attributes:
+      label: Area
+      options:
+        - scan-tree (missed a secret)
+        - scan-tree (false positive)
+        - gh-api command
+        - SKILL.md procedure
+        - CI
+        - documentation
+    validations:
+      required: true
+
+  - type: textarea
+    id: repro
+    attributes:
+      label: Reproduction
+      description: The command, and a synthetic input that shows the behaviour.
+      render: shell
+    validations:
+      required: true
+
+  - type: textarea
+    id: expected
+    attributes:
+      label: Expected behaviour
+      description: If the docs promise it, quote the sentence.
+
+  - type: textarea
+    id: actual
+    attributes:
+      label: Actual behaviour
+      description: Output, or the absence of a finding.
