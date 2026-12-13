@@ -117,6 +117,18 @@ export function isRetryable(stderr) {
 }
 
 /**
+ * Full ref names a bare destination may refer to. `git ls-remote <url> main`
+ * matches nothing (the remote ref is `refs/heads/main`), which made the
+ * read-back verification report a false mismatch right after a successful push.
+ * @param {string} dst
+ * @returns {string[]}
+ */
+export function refCandidates(dst) {
+  if (dst.startsWith('refs/')) return [dst]
+  return [`refs/heads/${dst}`, `refs/tags/${dst}`]
+}
+
+/**
  * Build the environment that carries TLS and authentication to git.
  * The token is only used to build the header value; it is not logged.
  * @param {NodeJS.ProcessEnv} base
@@ -245,7 +257,8 @@ async function run() {
 async function verifyRemote({ url, cwd, env, refspecs }) {
   const refs = refspecs.map(raw => splitRefspec(raw).dst)
   const local = refs.map(ref => spawnSync('git', ['rev-parse', ref], { cwd, encoding: 'utf8' }).stdout.trim())
-  const remote = spawnSync('git', ['ls-remote', url, ...refs], { cwd, env, encoding: 'utf8' })
+  const candidates = refs.map(refCandidates)
+  const remote = spawnSync('git', ['ls-remote', url, ...candidates.flat()], { cwd, env, encoding: 'utf8' })
   if (remote.status !== 0) {
     console.error('warning: push succeeded but the remote ref could not be read back')
     return
@@ -256,10 +269,11 @@ async function verifyRemote({ url, cwd, env, refspecs }) {
     return [ref, sha]
   }))
   for (let index = 0; index < refs.length; index++) {
-    const remoteSha = map.get(refs[index]) ?? '(missing)'
+    const remoteSha = candidates[index].map(candidate => map.get(candidate)).find(Boolean) ?? ''
     const localSha = local[index]
-    const ok = remoteSha === localSha
-    console.log(`${ok ? 'verified' : 'MISMATCH'} ${refs[index]} remote=${remoteSha.slice(0, 7)} local=${localSha.slice(0, 7)}`)
+    const ok = remoteSha.length > 0 && remoteSha === localSha
+    const shownRemote = remoteSha.length > 0 ? remoteSha.slice(0, 7) : '(missing)'
+    console.log(`${ok ? 'verified' : 'MISMATCH'} ${refs[index]} remote=${shownRemote} local=${localSha.slice(0, 7)}`)
     if (!ok) fail(`remote ${refs[index]} does not match the local commit`)
   }
 }

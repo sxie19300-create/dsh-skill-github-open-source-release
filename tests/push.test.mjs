@@ -8,6 +8,7 @@ import {
   isRetryable,
   buildGitEnv,
   resolveCaInfo,
+  refCandidates,
   UsageError,
 } from '../scripts/push.mjs'
 
@@ -73,4 +74,11 @@ test('skips the openssl backend on non-Windows platforms', () => {
 
 test('honors GIT_SSL_CAINFO when choosing the ca bundle', () => {
   assert.equal(resolveCaInfo({ GIT_SSL_CAINFO: 'C:/custom.pem' }), 'C:/custom.pem')
+})
+
+test('expands a bare destination to the full remote refs it may refer to', () => {
+  // Regression: `git ls-remote <url> main` returns nothing, so verification
+  // reported a mismatch immediately after a successful push.
+  assert.deepEqual(refCandidates('main'), ['refs/heads/main', 'refs/tags/main'])
+  assert.deepEqual(refCandidates('refs/tags/v1.0.0'), ['refs/tags/v1.0.0'])
 })
