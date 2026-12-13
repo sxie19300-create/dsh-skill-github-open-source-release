@@ -23,6 +23,37 @@ whenToUse: 用户要求把一个本地仓库作为公开开源项目发布到 Gi
 
 需要 `GH_TOKEN`（scope 含 `repo` + `workflow`）。token 只从环境变量读，不落盘、不回显、不进 remote URL。**不要去翻会话缓存、CI 日志或系统的凭据库找 token**——那既不可靠也把凭据多复制了一份；找不到就向用户要，用完提醒轮换。
 
+## 快速路径（下次直接照这个顺序，避免重复试错）
+
+```bash
+# 0) 凭据与远端现状（不要用裸 git ls-remote）
+node scripts/gh-api.mjs whoami
+node scripts/gh-api.mjs branches --repo owner/name
+
+# 1) 脱敏：工作区 + 全历史
+node scripts/scan-tree.mjs .
+git log -p --all | node scripts/scan-tree.mjs --stdin
+
+# 2) 要改历史：先 dry-run（临时 worktree 扫码），干净后再 --yes
+node scripts/history-rewrite.mjs --repo . --base <shared-sha> --branch <branch> --rules rules.json
+
+# 3) 本地预演 CI 的第一条命令（最常被漏掉的一条）
+pnpm install --frozen-lockfile && node --run check && node --run test
+
+# 4) 推送：TLS、token 头、重试、回读校验都在脚本里
+node scripts/push.mjs --repo owner/name --ref main:main
+node scripts/push.mjs --repo owner/name --ref <branch>:<branch> --lease <branch>=<old-sha>
+
+# 5) CI 绿了再打 tag 与 Release
+node scripts/push.mjs --repo owner/name --tag vX.Y.Z
+node scripts/gh-api.mjs create-release --repo owner/name --tag vX.Y.Z --body-file body.md
+
+# 6) 收尾核验：README/tag→commit/Release 首行/徽章
+node scripts/gh-api.mjs verify --repo owner/name --badges <url>
+```
+
+三条硬规则：**tag 只在 CI 绿后打；历史重写先 dry-run；token 只从 `GH_TOKEN` 读。**
+
 ## 0. 先确认五件事
 
 | 检查 | 做法 | 不满足时 |
