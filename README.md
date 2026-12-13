@@ -1,4 +1,4 @@
-﻿# dsh-skill-github-open-source-release
+# dsh-skill-github-open-source-release
 
 > **Not affiliated with DeepSeek.** This is an independent community skill for DeepSeek Harness (DSH).
 > DeepSeek and DeepSeek Harness are names of their respective owners; this project claims no trademark rights over them.

@@ -1,7 +1,8 @@
-﻿---
+---
 name: github-open-source-release
 description: Use when a local git repository must be published to GitHub 鈥?as a new public open-source project or as a snapshot update to an existing repository 鈥?without the gh CLI. Covers the license/ownership check, secret and local-path sanitization across the working tree and the whole history (including a reproducible history rewrite), open-source packaging, CI that actually passes, a clean release branch, a local rehearsal of the CI steps, pushing with TLS + retry on a restricted network, tagging, publishing a Release with a written body, and watching CI to green. Triggers - "寮€婧愬彂甯?, "鍙戝竷鍒?GitHub", "鎺ㄥ埌 GitHub", "寤轰粨搴?, "publish to GitHub", "create a release", "open source this repo", "鍚屾鍒拌繙绔粨搴?.
-whenToUse: 鐢ㄦ埛瑕佹眰鎶婁竴涓湰鍦颁粨搴撲綔涓哄叕寮€寮€婧愰」鐩彂甯冨埌 GitHub銆佹妸宸插畬鎴愰」鐩揩鐓ф帹閫佸埌宸叉湁浠撳簱銆佹垨瑕佹眰琛ラ綈鍏ㄥ寮€婧愮墿鏂?CI 鍚庡啀鎺ㄩ€佹椂锛涗笉閫傜敤浜庣函绉佹湁浠撳簱鐨勬棩甯稿皬鎻愪氦銆佹垨鍙渶淇敼 CI 閰嶇疆銆?---
+whenToUse: 鐢ㄦ埛瑕佹眰鎶婁竴涓湰鍦颁粨搴撲綔涓哄叕寮€寮€婧愰」鐩彂甯冨埌 GitHub銆佹妸宸插畬鎴愰」鐩揩鐓ф帹閫佸埌宸叉湁浠撳簱銆佹垨瑕佹眰琛ラ綈鍏ㄥ寮€婧愮墿鏂?CI 鍚庡啀鎺ㄩ€佹椂锛涗笉閫傜敤浜庣函绉佹湁浠撳簱鐨勬棩甯稿皬鎻愪氦銆佹垨鍙渶淇敼 CI 閰嶇疆銆?
+---
 
 # GitHub 寮€婧愬彂甯?
 鎶婁竴涓湰鍦?git 浠撳簱鍙戝竷鎴?GitHub 椤圭洰銆?*椤哄簭涓嶅彲棰犲€?*锛氬厛瀹℃牎涓庤劚鏁忥紝鍐嶆湰鍦伴婕旓紝鏈€鍚庢墠鎺ㄩ€併€傛帹閫佸墠浠讳綍涓€姝ュけ璐ラ兘鍙互闆舵垚鏈洖閫€锛涙帹閫佸悗鍥為€€瑕佸姩 tag 涓?Release銆?
