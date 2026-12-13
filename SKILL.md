@@ -1,38 +1,48 @@
 ---
 name: github-open-source-release
-description: Use when a local git repository must be published to GitHub 鈥?as a new public open-source project or as a snapshot update to an existing repository 鈥?without the gh CLI. Covers the license/ownership check, secret and local-path sanitization across the working tree and the whole history (including a reproducible history rewrite), open-source packaging, CI that actually passes, a clean release branch, a local rehearsal of the CI steps, pushing with TLS + retry on a restricted network, tagging, publishing a Release with a written body, and watching CI to green. Triggers - "寮€婧愬彂甯?, "鍙戝竷鍒?GitHub", "鎺ㄥ埌 GitHub", "寤轰粨搴?, "publish to GitHub", "create a release", "open source this repo", "鍚屾鍒拌繙绔粨搴?.
-whenToUse: 鐢ㄦ埛瑕佹眰鎶婁竴涓湰鍦颁粨搴撲綔涓哄叕寮€寮€婧愰」鐩彂甯冨埌 GitHub銆佹妸宸插畬鎴愰」鐩揩鐓ф帹閫佸埌宸叉湁浠撳簱銆佹垨瑕佹眰琛ラ綈鍏ㄥ寮€婧愮墿鏂?CI 鍚庡啀鎺ㄩ€佹椂锛涗笉閫傜敤浜庣函绉佹湁浠撳簱鐨勬棩甯稿皬鎻愪氦銆佹垨鍙渶淇敼 CI 閰嶇疆銆?
+description: Use when a local git repository must be published to GitHub — as a new public open-source project or as a snapshot update to an existing repository — without the gh CLI. Covers the license/ownership check, secret and local-path sanitization across the working tree and the whole history (including a reproducible history rewrite), open-source packaging, CI that actually passes, a clean release branch, a local rehearsal of the CI steps, pushing with TLS + retry on a restricted network, tagging, publishing a Release with a written body, and watching CI to green. Triggers - "开源发布", "发布到 GitHub", "推到 GitHub", "建仓库", "publish to GitHub", "create a release", "open source this repo", "同步到远端仓库".
+whenToUse: 用户要求把一个本地仓库作为公开开源项目发布到 GitHub、把已完成项目快照推送到已有仓库、或要求补齐全套开源物料/CI 后再推送时；不适用于纯私有仓库的日常小提交、或只需修改 CI 配置。
 ---
 
-# GitHub 寮€婧愬彂甯?
-鎶婁竴涓湰鍦?git 浠撳簱鍙戝竷鎴?GitHub 椤圭洰銆?*椤哄簭涓嶅彲棰犲€?*锛氬厛瀹℃牎涓庤劚鏁忥紝鍐嶆湰鍦伴婕旓紝鏈€鍚庢墠鎺ㄩ€併€傛帹閫佸墠浠讳綍涓€姝ュけ璐ラ兘鍙互闆舵垚鏈洖閫€锛涙帹閫佸悗鍥為€€瑕佸姩 tag 涓?Release銆?
-鏈妧鑳借嚜甯﹂浂渚濊禆鑴氭湰锛岃矾寰勭浉瀵规湰鎶€鑳界洰褰曪細
+# GitHub 开源发布
 
-| 鑴氭湰 | 浣滅敤 |
+把一个本地 git 仓库发布成 GitHub 项目。**顺序不可颠倒**：先审校与脱敏，再本地预演，最后才推送。推送前任何一步失败都可以零成本回退；推送后回退要动 tag 与 Release。
+
+本技能自带零依赖脚本，路径相对本技能目录：
+
+| 脚本 | 作用 |
 | --- | --- |
-| `scripts/scan-tree.mjs` | 鎵瘑閽ャ€佹湰鏈鸿矾寰勩€佷釜浜洪偖绠便€佺鏈?provider 鍚嶏紱鏀寔 `--stdin` 鎵?`git log -p` |
-| `scripts/staged-check.mjs` | 鏍稿鍙戝竷鍒嗘敮鐨勬殏瀛樻竻鍗曟槸鍚︿笌鐧藉悕鍗曞畬鍏ㄤ竴鑷达紝闃叉鐧藉悕鍗曞鏂囦欢琚竴璧锋彁浜?|
-| `scripts/gh-api.mjs` | 鍏?gh 鐨?REST 鍔╂墜锛氬缓浠?璁?topics/寤?Release/鏀?Release/鐩?CI/鍒楀垎鏀?鍒犲垎鏀?鍙戝竷鍚庢牳楠?|
-| `scripts/push.mjs` | 甯?TLS銆乼oken 澶淬€佽繛閫氭€ф帰娴嬨€佹寚鏁伴€€閬块噸璇曚笌杩滅姝ｅ悜鏍￠獙鐨勬帹閫佸櫒 |
-| `scripts/sanitize-tree.mjs` | 鎸?`--map old=new` 鏀瑰啓涓€妫垫爲閲岀殑鏂囨湰锛涗篃鏄巻鍙查噸鍐欑敤鐨?tree-filter |
-| `scripts/history-rewrite.mjs` | 鍙噸鍐?`<base>..<branch>`锛氬厛 dry-run 鍦ㄤ复鏃?worktree 涓婇獙瑙勫垯锛屽啀 filter-branch 鐪熸閲嶅啓骞跺鏌ュ巻鍙?|
-| `scripts/compare-trees.mjs` | 褰掍竴鍖?EOL/BOM 鍚庡姣斾袱妫垫爲锛屼緵"寮€鍙戞爲 vs 鏁寸悊闀滃儚"瀵硅处 |
-| `templates/release-body.md` | Release 姝ｆ枃楠ㄦ灦锛屾浛鎹?`{{...}}` 鍚?`--body-file` 鍠傜粰 `create-release` |
+| `scripts/scan-tree.mjs` | 扫密钥、本机路径、个人邮箱、私有 provider 名；支持 `--stdin` 扫 `git log -p` |
+| `scripts/staged-check.mjs` | 核对发布分支的暂存清单是否与白名单完全一致，防止白名单外文件被一起提交 |
+| `scripts/gh-api.mjs` | 免 gh 的 REST 助手：建仓/设 topics/建 Release/改 Release/盯 CI/列分支/删分支/发布后核验 |
+| `scripts/push.mjs` | 带 TLS、token 头、连通性探测、指数退避重试与远端正向校验的推送器 |
+| `scripts/sanitize-tree.mjs` | 按 `--map old=new` 改写一棵树里的文本；也是历史重写用的 tree-filter |
+| `scripts/history-rewrite.mjs` | 只重写 `<base>..<branch>`：先 dry-run 在临时 worktree 上验规则，再 filter-branch 真正重写并复查历史 |
+| `scripts/compare-trees.mjs` | 归一化 EOL/BOM 后对比两棵树，供"开发树 vs 整理镜像"对账 |
+| `templates/release-body.md` | Release 正文骨架，替换 `{{...}}` 后 `--body-file` 喂给 `create-release` |
 
-闇€瑕?`GH_TOKEN`锛坰cope 鍚?`repo` + `workflow`锛夈€倀oken 鍙粠鐜鍙橀噺璇伙紝涓嶈惤鐩樸€佷笉鍥炴樉銆佷笉杩?remote URL銆?*涓嶈鍘荤炕浼氳瘽缂撳瓨銆丆I 鏃ュ織鎴栫郴缁熺殑鍑嵁搴撴壘 token**鈥斺€旈偅鏃笉鍙潬涔熸妸鍑嵁澶氬鍒朵簡涓€浠斤紱鎵句笉鍒板氨鍚戠敤鎴疯锛岀敤瀹屾彁閱掕疆鎹€?
-## 0. 鍏堢‘璁や簲浠朵簨
+需要 `GH_TOKEN`（scope 含 `repo` + `workflow`）。token 只从环境变量读，不落盘、不回显、不进 remote URL。**不要去翻会话缓存、CI 日志或系统的凭据库找 token**——那既不可靠也把凭据多复制了一份；找不到就向用户要，用完提醒轮换。
 
-| 妫€鏌?| 鍋氭硶 | 涓嶆弧瓒虫椂 |
+## 0. 先确认五件事
+
+| 检查 | 做法 | 不满足时 |
 | --- | --- | --- |
-| 鍑嵁 | `node scripts/gh-api.mjs whoami`锛泂cope 蹇呴』鍚?`repo` + `workflow`锛堟病鏈?`workflow` 鎺ㄤ笉浜?`.github/workflows/`锛?| 鍚戠敤鎴疯 PAT锛屼笉瑕佸湪鑱婂ぉ閲屽洖鏄?|
-| 浠撳簱鏄惁宸插瓨鍦?| `node scripts/gh-api.mjs repo-info --repo owner/name`锛?04 鎵嶉渶瑕佸缓浠?| 宸插瓨鍦ㄥ垯鍏堥棶鐢ㄦ埛锛氭洿鏂板揩鐓с€佹柊寤?Release锛岃繕鏄户缁紑鍙戝垎鏀?|
-| 杩滅鍒嗘敮涓庢爣绛惧崼鐢?| `node scripts/gh-api.mjs branches --repo owner/name`锛涚湅鏈夋病鏈夋嫾鍐欐畫鐣欙紙濡?`phase-`銆乣phase-3`锛夈€侀檲鏃у垎鏀?| 鍏堝拰鐢ㄦ埛纭娓呯悊娓呭崟锛屽啀 `delete-branch --branch <name> --yes` |
-| 骞跺彂鍐欏叆 | 鐪嬩粨搴撹繎鍑犲垎閽熺殑 `mtime` 涓?`.dsh/sessions` 娲诲姩 | 鏈夊埆鐨勪細璇濆湪鏀癸紝鍏堝仠瀹冿紝鍚﹀垯 `git add -A` 浼氬嵎杩涘埆浜虹殑鏈彁浜ゆ敼鍔?|
-| 缃戠粶 | `node scripts/push.mjs ... --dry-run` 浼氭墦鍗板懡浠わ紱姝ｅ紡鎺ㄩ€佽嚜甯?TCP 鎺㈡祴涓庨噸璇?| 杩炴帴琚噸缃槸甯告€侊紝閲嶈瘯鍗冲彲锛屼笉瑕佸洜姝ら噸寤轰粨搴?|
+| 凭据 | `node scripts/gh-api.mjs whoami`；scope 必须含 `repo` + `workflow`（没有 `workflow` 推不了 `.github/workflows/`） | 向用户要 PAT，不要在聊天里回显 |
+| 仓库是否已存在 | `node scripts/gh-api.mjs repo-info --repo owner/name`；404 才需要建仓 | 已存在则先问用户：更新快照、新建 Release，还是继续开发分支 |
+| 远端分支与标签卫生 | `node scripts/gh-api.mjs branches --repo owner/name`；看有没有拼写残留（如 `phase-`、`phase-3`）、陈旧分支 | 先和用户确认清理清单，再 `delete-branch --branch <name> --yes` |
+| 并发写入 | 看仓库近几分钟的 `mtime` 与 `.dsh/sessions` 活动 | 有别的会话在改，先停它，否则 `git add -A` 会卷进别人的未提交改动 |
+| 网络 | `node scripts/push.mjs ... --dry-run` 会打印命令；正式推送自带 TCP 探测与重试 | 连接被重置是常态，重试即可，不要因此重建仓库 |
 
-## 1. 娉曞緥涓庢潈灞炲鏌ワ紙鍑虹粨璁猴紝涓嶉潬鎰熻锛?
-1. **瀹夸富璁稿彲**锛氬涓绘湰韬槸 MIT 鍒欑涓夋柟鎻掍欢椋庨櫓鏋佷綆锛涙煡 `GET /repos/{owner}/{repo}` 鐨?`license.spdx_id`銆?2. **渚濊禆璁稿彲**锛氶€愪釜璇?`node_modules/<dep>/package.json` 鐨?`license`锛汳IT/Apache-2.0/BSD 涓?MIT 鍙戝竷鍏煎锛孏PL/AGPL 闇€璀︽儠銆傚彧浣滀负 npm 渚濊禆寮曠敤锛堜笉鎶婁唬鐮佸唴鑱旇繘浜х墿锛夋椂鏃犻渶 NOTICE銆?3. **浠ｇ爜鐩镐技搴?*锛氭娊 `src/**` 涓暱搴?鈮?0 涓?鈮?0 瀛楃鐨勮锛屼笌瀹夸富婧愮爜鍋氬搱甯屼氦闆嗭紱閲嶅悎鐜?0% 璇存槑鏃犳惉杩愶紝闈?0 涔熶笉蹇呯劧渚垫潈锛圡IT 鍏佽锛夛紝浣嗚鍦ㄥ彂甯冭鏄庨噷淇濈暀鍘熺増鏉冨０鏄庛€?4. **鍟嗘爣**锛氱敤 `dsh-` 鍓嶇紑銆佸啓鏄?for X"灞炴寚鏄庡吋瀹瑰璞＄殑鍚堢悊浣跨敤锛汻EADME 椤堕儴鍔犱竴琛?Not affiliated with X"鍏嶈矗澹版槑锛屼笉浣跨敤瀹樻柟 logo銆?5. **AI 鐢熸垚浠ｇ爜鐨勬潈灞?*锛氬彲寮€婧愶紝浣嗕笉鎺掗櫎鑱屽姟浣滃搧褰掗泧涓伙紝杩欑偣鍙兘鐢辩敤鎴风‘璁ゃ€?6. **绗笁鏂圭礌鏉?*锛氳鑹茬珛缁?瀛椾綋/闊虫晥寰€寰€涓嶆槸 MIT銆傝鍙瘉瑕佸垎寮€鍐欙紙浠ｇ爜 MIT銆佺礌鏉?CC BY-NC-SA 绛夛級锛孯EADME 涓庡彂甯冮〉鍚勫啓涓€閬嶏紝涓嶈鐢ㄤ唬鐮佽鍙瘉瑕嗙洊绱犳潗銆?
-## 2. 鑴辨晱锛堝伐浣滃尯 + 鍏ㄥ巻鍙诧級
+## 1. 法律与权属审查（出结论，不靠感觉）
+
+1. **宿主许可**：宿主本身是 MIT 则第三方插件风险极低；查 `GET /repos/{owner}/{repo}` 的 `license.spdx_id`。
+2. **依赖许可**：逐个读 `node_modules/<dep>/package.json` 的 `license`；MIT/Apache-2.0/BSD 与 MIT 发布兼容，GPL/AGPL 需警惕。只作为 npm 依赖引用（不把代码内联进产物）时无需 NOTICE。
+3. **代码相似度**：抽 `src/**` 中长度 ≥40 与 ≥80 字符的行，与宿主源码做哈希交集；重合率 0% 说明无搬运，非 0 也不必然侵权（MIT 允许），但要在发布说明里保留原版权声明。
+4. **商标**：用 `dsh-` 前缀、写明"for X"属指明兼容对象的合理使用；README 顶部加一行"Not affiliated with X"免责声明，不使用官方 logo。
+5. **AI 生成代码的权属**：可开源，但不排除职务作品归雇主，这点只能由用户确认。
+6. **第三方素材**：角色立绘/字体/音效往往不是 MIT。许可证要分开写（代码 MIT、素材 CC BY-NC-SA 等），README 与发布页各写一遍，不要用代码许可证覆盖素材。
+
+## 2. 脱敏（工作区 + 全历史）
 
 ```bash
 node scripts/scan-tree.mjs <repo>
@@ -40,13 +50,18 @@ git log -p --all | node scripts/scan-tree.mjs --stdin
 node scripts/scan-tree.mjs <repo> --extra "my-provider-name,other-private-name"
 ```
 
-鍛戒腑蹇呴』澶勭悊锛氱湡瀹炲瘑閽ャ€乣C:\Users\<name>` / `/home/<name>` 鏈満璺緞銆佺浜?provider/model 鍚嶃€佷釜浜洪偖绠便€佷釜浜?profile 鎷疯礉銆傚缃柟寮忥細瀵嗛挜浣滃簾閲嶅彂锛涜矾寰勪笌 provider 鍚嶆浛鎹负鍗犱綅绗︺€?*鍗犱綅绗﹀繀椤绘槸鎵弿鍣ㄨ璇嗙殑鍐欐硶**锛坄<repo>`銆乣<workspace>`銆乣<user>`銆乣<DSH_HOME>`锛夛紱鎶婁竴涓湰鏈鸿处鎴峰悕鎹㈡垚鍙︿竴涓櫘閫氳处鎴峰悕浠嶇劧鍛戒腑 `windows-user-path`锛屾壂鎻忕収鏍风孩鈥斺€斿繀椤绘崲鎴愬皷鎷彿鍗犱綅绗︺€?
-鎵弿鑼冨洿鍖呮嫭 dotfile 涓庡嚟鎹洰褰曪紙`.env*`銆乣.npmrc`銆乣.pypirc`銆乣.git-credentials`銆乣.aws`銆乣.ssh`锛夛紱璇讳笉鍒版垨瓒呰繃 2 MiB 鐨勬潯鐩細浣滀负 `not-scanned` 鎶ュ嚭鏉ュ苟璁╅€€鍑虹爜闈?0銆傛墍浠?`clean` 鐨勫惈涔夋槸"璇诲畬浜嗐€佹病鍙戠幇"锛屼笉鏄?娌＄湅"鈥斺€斿畠涔熶笉鑳芥浛浠ｅ琚硠闇插瘑閽ョ殑杞崲銆?
-娴嬭瘯澶瑰叿瑕?*鍦ㄨ繍琛屾椂鎷煎嚭鏉?*锛堝 `'ghp_' + 'a'.repeat(30)`锛夛紝涓嶈鍐欏畬鏁村瓧闈㈤噺锛屽惁鍒欐壂鎻忓櫒姣忔閮芥姤銆佷篃瀹规槗琚湡瀹炲瘑閽ユ壂鎻忓櫒璇激銆?
-### 2.1 鐢ㄦ埛鎺ュ彈鏀瑰啓鍘嗗彶鏃?
-鍙湪**鐢ㄦ埛鏄庣‘鍚屾剰**鏃跺仛锛屽苟涓斿彧閲嶅啓鏂板鍖洪棿锛歚--base` 鐢ㄤ笌杩滅鍏变韩鐨勯偅涓彁浜わ紝`<base>..<branch>` 涔嬪涓嶅姩锛屽叡浜殑鑴氭墜鏋?SHA 淇濇寔涓嶅彉銆?
+命中必须处理：真实密钥、`C:\Users\<name>` / `/home/<name>` 本机路径、私人 provider/model 名、个人邮箱、个人 profile 拷贝。处置方式：密钥作废重发；路径与 provider 名替换为占位符。**占位符必须是扫描器认识的写法**（`<repo>`、`<workspace>`、`<user>`、`<DSH_HOME>`）；把一个本机账户名换成另一个普通账户名仍然命中 `windows-user-path`，扫描照样红——必须换成尖括号占位符。
+
+扫描范围包括 dotfile 与凭据目录（`.env*`、`.npmrc`、`.pypirc`、`.git-credentials`、`.aws`、`.ssh`）；读不到或超过 2 MiB 的条目会作为 `not-scanned` 报出来并让退出码非 0。所以 `clean` 的含义是"读完了、没发现"，不是"没看"——它也不能替代对被泄露密钥的轮换。
+
+测试夹具要**在运行时拼出来**（如 `'ghp_' + 'a'.repeat(30)`），不要写完整字面量，否则扫描器每次都报、也容易被真实密钥扫描器误伤。
+
+### 2.1 用户接受改写历史时
+
+只在**用户明确同意**时做，并且只重写新增区间：`--base` 用与远端共享的那个提交，`<base>..<branch>` 之外不动，共享的脚手架 SHA 保持不变。
+
 ```bash
-# 1) 瑙勫垯鏂囦欢锛氶暱璺緞鍦ㄥ墠锛岃鐩栧洓绉嶅啓娉曪紙鍗曞弽鏂滄潬銆佸弻鍙嶆枩鏉犮€佹鏂滄潬銆佹鍒欒浆涔夋枩鏉狅級
+# 1) 规则文件：长路径在前，覆盖四种写法（单反斜杠、双反斜杠、正斜杠、正则转义斜杠）
 cat > rules.json <<'JSON'
 { "maps": [
   ["D:\\\\work\\\\my-repo\\\\app", "<app>"],
@@ -57,39 +72,50 @@ cat > rules.json <<'JSON'
 ] }
 JSON
 
-# 2) dry-run锛氬湪涓存椂 worktree 涓婂瑙勫垯骞舵壂鐮侊紝涓嶇鍘嗗彶
+# 2) dry-run：在临时 worktree 上套规则并扫码，不碰历史
 node scripts/history-rewrite.mjs --repo <path> --base <shared-sha> --branch phase-0 --rules rules.json
 
-# 3) 骞茶窇 clean 鍚庨噸鍐欙紙浣滆€呴偖绠卞彲閫夋敼鎴?noreply锛?node scripts/history-rewrite.mjs --repo <path> --base <shared-sha> --branch phase-0 \
+# 3) 干跑 clean 后重写（作者邮箱可选改成 noreply）
+node scripts/history-rewrite.mjs --repo <path> --base <shared-sha> --branch phase-0 \
   --rules rules.json --author-email "old@example.com=<user>@users.noreply.github.com" --yes
 
-# 4) 澶嶆牳鍚庡甫 lease 鎺ㄩ€侊紙杩滅鏃у€煎啓杩?--lease锛岄槻姝㈢洸鎺級
+# 4) 复核后带 lease 推送（远端旧值写进 --lease，防止盲推）
 node scripts/push.mjs --repo owner/name --ref phase-0:phase-0 --lease phase-0=<old-remote-sha>
 ```
 
-鐪熷疄鏁欒锛氱涓€娆￠噸鍐欐妸璐︽埛鍚嶆崲鎴?`dev` 鑰屼笉鏄?`<user>`锛屾壂鎻忎粛绾紝鏁翠釜鍘嗗彶閲嶅啓鐧藉仛涓€閬嶏紱dry-run 灏辨槸涓鸿繖绉嶉敊璇噯澶囩殑涓€鍒嗛挓鎴愭湰銆傞噸鍐欏悗 `refs/original/*` 淇濈暀鏃у紩鐢紝纭鎺ㄩ€佹垚鍔熷悗鍒犻櫎銆傛湰鍦板紑鍙戜粨搴撹嫢淇濈暀鏃у巻鍙诧紝浼氫笌杩滅鑴辨晱鍘嗗彶鍒嗗弶鈥斺€旀妸杩欎欢浜嬫槑纭憡璇夌敤鎴凤紝鐢辩敤鎴峰喅瀹氭槸鍚﹂噸缃湰鍦般€?
-## 3. 寮€婧愮墿鏂欙紙瀵圭収楂?star 椤圭洰鐨勫舰鎬侊紝鍙褰㈠紡锛?
-蹇呭锛歚LICENSE`锛圡IT 鍏ㄦ枃锛宍package.json` 鐨?`license` 涓庝箣涓€鑷达級銆乣package.json`锛坉escription/author/license/repository/homepage/bugs/keywords/engines/files锛夈€丷EADME锛堜竴鍙ヨ瘽瀹氫綅 + 寰界珷 + 瀹夎 + 閰嶇疆琛?+ 鐢ㄦ硶 + 鐘舵€?+ 鏂囨。绱㈠紩 + License锛夈€乣.gitignore`銆丆I锛坱ypecheck 鈫?build 鈫?浜х墿鏂伴矞搴?鈫?test 鈫?鑴辨晱鎵弿锛夈€?
-鍔犲垎锛歚CHANGELOG.md`锛圞eep a Changelog锛夈€乣SECURITY.md`銆乣CONTRIBUTING.md`銆乣.github/ISSUE_TEMPLATE/bug_report.yml`銆乣.github/PULL_REQUEST_TEMPLATE.md`銆乣.editorconfig`銆乣.nvmrc`銆?
-涓汉椤圭洰涓嶈鍋氾細CODE_OF_CONDUCT銆丆ODEOWNERS銆丟OVERNANCE銆乣dependabot` 鍏ㄥ妗躲€?
-**README 涓庝唬鐮佸繀椤讳竴鑷?*锛氭枃妗ｅ０绉?宸插疄鐜?宸叉帴绾?鐨勫姛鑳斤紝瑕佸湪婧愮爜閲屾悳寰楀埌瀵瑰簲 import 涓庡懡浠ゆ敞鍐岋紱鍚﹀垯鏀规枃妗ｏ紝涓嶈鏀硅娉曞幓绯娿€?*CI 涓庨鎵瑰唴瀹逛竴璧锋彁浜?*锛氬厛鎺ㄥ唴瀹广€佸悗琛?CI 浼氬涓€杞帹閫佸拰绛夊緟锛岃€屼笖绗竴鐗?main 浼氱煭鏆傛病鏈夐棬绂併€?
-## 4. 骞插噣鍙戝竷鍒嗘敮锛堜笉纰?master锛?
+真实教训：第一次重写把账户名换成普通账户名而不是占位符，扫描仍红，整个历史重写白做一遍；dry-run 就是为这种错误准备的一分钟成本。重写后 `refs/original/*` 保留旧引用，确认推送成功后删除。本地开发仓库若保留旧历史，会与远端脱敏历史分叉——把这件事明确告诉用户，由用户决定是否重置本地。
+
+## 3. 开源物料（对照高 star 项目的形态，只学形式）
+
+必备：`LICENSE`（MIT 全文，`package.json` 的 `license` 与之一致）、`package.json`（description/author/license/repository/homepage/bugs/keywords/engines/files）、README（一句话定位 + 徽章 + 安装 + 配置表 + 用法 + 状态 + 文档索引 + License）、`.gitignore`、CI（typecheck → build → 产物新鲜度 → test → 脱敏扫描）。
+
+加分：`CHANGELOG.md`（Keep a Changelog）、`SECURITY.md`、`CONTRIBUTING.md`、`.github/ISSUE_TEMPLATE/bug_report.yml`、`.github/PULL_REQUEST_TEMPLATE.md`、`.editorconfig`、`.nvmrc`。
+
+个人项目不要做：CODE_OF_CONDUCT、CODEOWNERS、GOVERNANCE、`dependabot` 全家桶。
+
+**README 与代码必须一致**：文档声称"已实现/已接线"的功能，要在源码里搜得到对应 import 与命令注册；否则改文档，不要改说法去糊。**CI 与首批内容一起提交**：先推内容、后补 CI 会多一轮推送和等待，而且第一版 main 会短暂没有门禁。
+
+## 4. 干净发布分支（不碰 master）
+
 ```powershell
-# 1) 寤哄鍎垮垎鏀€傛敞鎰忥細甯﹁捣鐐规椂 git 浼氬厛鎶婄储寮曚笌宸ヤ綔鍖哄垏鍒拌鎻愪氦锛?#    鎵€浠ュ熀绾挎彁浜ら噷鐨?*鎵€鏈夋枃浠堕兘宸茬粡鍦ㄧ储寮曢噷寰呮彁浜?*銆?git checkout --orphan public <鍙彂甯冪殑鍩虹嚎鎻愪氦>
+# 1) 建孤儿分支。注意：带起点时 git 会先把索引与工作区切到该提交，
+#    所以基线提交里的**所有文件都已经在索引里待提交**。
+git checkout --orphan public <可发布的基线提交>
 
-# 2) 娓呯┖绱㈠紩銆佷繚鐣欏伐浣滃尯锛堟紡鎺夎繖姝?= 鐧藉悕鍗曞舰鍚岃櫄璁撅級
-git read-tree --empty            # 绛変环鍐欐硶锛歡it rm -r --cached .
+# 2) 清空索引、保留工作区（漏掉这步 = 白名单形同虚设）
+git read-tree --empty            # 等价写法：git rm -r --cached .
 
-# 3) 鍙姞鐧藉悕鍗曢噷鐨勮矾寰勶紙缁濅笉 git add -A / git commit -a锛?git add README.md LICENSE .github scripts tests package.json
+# 3) 只加白名单里的路径（绝不 git add -A / git commit -a）
+git add README.md LICENSE .github scripts tests package.json
 
-# 4) 鏍稿鏆傚瓨娓呭崟蹇呴』涓庣櫧鍚嶅崟瀹屽叏涓€鑷达紝涓嶄竴鑷村氨鎷掔粷鎻愪氦
+# 4) 核对暂存清单必须与白名单完全一致，不一致就拒绝提交
 git diff --cached --name-only > staged.txt
 node scripts/staged-check.mjs --staged staged.txt --allow .publish-allow
 
 git commit -m "chore: prepare public release"
 ```
 
-`.publish-allow` 鏄厑璁稿叕寮€鐨勮矾寰勬竻鍗曪紙`#` 娉ㄩ噴銆乣!` 鎺掗櫎銆佺粨灏?`/` 琛ㄧず鏁翠釜鐩綍锛夛細
+`.publish-allow` 是允许公开的路径清单（`#` 注释、`!` 排除、结尾 `/` 表示整个目录）：
 
 ```
 README.md
@@ -101,85 +127,118 @@ tests/
 !docs/internal.md
 ```
 
-**涓轰粈涔堝繀椤诲厛 `git read-tree --empty`**锛歚git checkout --orphan <branch> <start-point>` 鐨勮涔夋槸"鍏堝垏鍒拌捣鐐规彁浜ゃ€佸啀鍒囧埌鏈嚭鐢熷垎鏀?锛岀储寮曢噷鍥犳瑁呮弧浜嗚捣鐐圭殑鍏ㄩ儴鏂囦欢銆傛鏃?`git add <鐧藉悕鍗?` 鍙仛鍔犳硶銆佷笉浼氬彇娑堝叾浣欐枃浠剁殑鏆傚瓨锛岀揣鎺ョ潃鐨?`git commit` 浼氭妸**鏁翠釜绱㈠紩**鎻愪氦鍑哄幓鈥斺€旂櫧鍚嶅崟涔嬪鐨勫唴閮ㄦ枃浠躲€乣.env`銆佽崏绋垮叏閮ㄩ殢涔嬩笂绾裤€俙staged-check` 鎶婅繖鏉＄邯寰嬪彉鎴愬彲鎵ц鐨勯棬绂侊細鏆傚瓨娓呭崟閲屽嚭鐜扮櫧鍚嶅崟涔嬪鐨勮矾寰勫氨鐩存帴鍒ゅけ璐ャ€?
-娓呯┖绱㈠紩鍚庨偅浜涙枃浠跺湪宸ヤ綔鍖轰粛鏄湭璺熻釜鐘舵€侊紝灞炰簬姝ｅ父鐜拌薄锛涙彁浜ゅ畬鎴愬悗鎸夐渶鍒犻櫎鎴栧姞鍏?`.gitignore`銆?
-涓嶅厑璁稿湪鍏变韩宸ヤ綔鍖烘墽琛?`git reset --hard`锛氫細杩炲甫鍥炴粴鍏朵粬浼氳瘽鏈彁浜ょ殑鏀瑰姩銆傞渶瑕佸共鍑€鍓湰鏃剁敤锛?
+**为什么必须先 `git read-tree --empty`**：`git checkout --orphan <branch> <start-point>` 的语义是"先切到起点提交、再切到未出生分支"，索引里因此装满了起点的全部文件。此时 `git add <白名单>` 只做加法、不会取消其余文件的暂存，紧接着的 `git commit` 会把**整个索引**提交出去——白名单之外的内部文件、`.env`、草稿全部随之上线。`staged-check` 把这条纪律变成可执行的门禁：暂存清单里出现白名单之外的路径就直接判失败。
+
+清空索引后那些文件在工作区仍是未跟踪状态，属于正常现象；提交完成后按需删除或加入 `.gitignore`。
+
+不允许在共享工作区执行 `git reset --hard`：会连带回滚其他会话未提交的改动。需要干净副本时用：
+
 ```powershell
 git worktree add --detach <tmp> public
 cmd /c mklink /J "<tmp>\node_modules" "<repo>\node_modules"
 ```
 
-锛坄git clone` 鍦ㄦ矙绠遍噷浼氬洜 `sh.exe` 鏃犳硶寤虹閬撹€屽け璐ワ紝鐢?worktree锛沗history-rewrite` 鍐呴儴涔熸槸鐢?worktree 鍋?dry-run銆傦級
+（`git clone` 在沙箱里会因 `sh.exe` 无法建管道而失败，用 worktree；`history-rewrite` 内部也是用 worktree 做 dry-run。）
 
-## 5. 鎺ㄩ€佸墠鏈湴棰勬紨 CI
+## 5. 推送前本地预演 CI
 
-涓ユ牸鎸?workflow 鐨勬楠よ窇涓€閬嶏紝浠讳綍涓€姝ョ孩灏卞仠涓嬨€?*`pnpm install --frozen-lockfile` 鏄涓€椤癸紝蹇呴』鍦ㄥ共鍑€鍓湰閲岀湡璺?*鈥斺€斿彧璺?typecheck/test 浼氭紡鎺変緷璧栧眰鐨勯棶棰橈細
+严格按 workflow 的步骤跑一遍，任何一步红就停下。**`pnpm install --frozen-lockfile` 是第一项，必须在干净副本里真跑**——只跑 typecheck/test 会漏掉依赖层的问题：
 
 ```powershell
 pnpm install --frozen-lockfile
-node --run app:check           # 鎴?tsc -p ... --noEmit
+node --run app:check           # 或 tsc -p ... --noEmit
 node --run app:build
-git status --porcelain -- lib  # 浜х墿鍏ュ簱鏃跺繀椤讳负绌猴紝鍚﹀垯琛ユ彁浜?node --test --test-isolation=none   # 娌欑鍐呭繀椤诲姞璇ュ弬鏁帮紝鍚﹀垯 spawn EPERM
+git status --porcelain -- lib  # 产物入库时必须为空，否则补提交
+node --test --test-isolation=none   # 沙箱内必须加该参数，否则 spawn EPERM
 ```
 
-涓変釜鐪熷疄鏁欒锛?
-1. **pnpm 12 鐨勫畨瑁呭鎵?*锛歚ERR_PNPM_IGNORED_BUILDS` 鍙湪 CI 鍑虹幇銆傚鎵瑰啓鍦?`pnpm-workspace.yaml` 鐨?`allowBuilds`锛坄{ electron: true, esbuild: true }`锛夛紝涓嶆槸 package.json 鐨?`pnpm.onlyBuiltDependencies`锛坧npm 12 宸蹭笉璇昏瀛楁锛屼細鎵撳嵃 warning 鍚庡け璐ワ級銆傛敼瀹岀敤骞插噣鐩綍楠岃瘉 `pnpm install --frozen-lockfile` 閫€鍑虹爜涓?0銆?2. **Electron 涓嶅繀涓嬭浇**锛氭棤澶?runner 璁?`ELECTRON_SKIP_BINARY_DOWNLOAD=1`锛屽崟娴嬩笉闇€瑕佷簩杩涘埗銆?3. **runner 鐨?shell 涓庢湰鍦颁笉鍚?*锛歸indows-latest 鐢?PowerShell锛岃灏?寮曞彿涓?bash 涓嶅悓锛泈orkflow 閲屾瘡鏉″懡浠ら兘瑕佽兘鏈湴鍘熸牱璺戦€氾紝YAML 璇硶閿欒鍙湁鎺ㄤ笂鍘绘墠鏆撮湶锛屾墍浠ュ畞鍙皯鍐欏鏉傚唴鑱旇剼鏈€佸鐢?`node --run <script>`銆?
-鍐嶆煡鏂囨。鍐呴摼锛堢浉瀵归摼鎺ュ叏閮?`Test-Path` 涓虹湡锛変笌 `npm pack --dry-run` 鐨勬枃浠舵竻鍗曪紙`--cache <宸ヤ綔鍖哄唴璺緞>` 鍙粫杩囨矙绠辩紦瀛橀檺鍒讹級銆?
-## 6. 寤轰粨 / 鎺ㄩ€?/ 鎵?tag / 鍙?Release
+三个真实教训：
+
+1. **pnpm 12 的安装审批**：`ERR_PNPM_IGNORED_BUILDS` 只在 CI 出现。审批写在 `pnpm-workspace.yaml` 的 `allowBuilds`（`{ electron: true, esbuild: true }`），不是 package.json 的 `pnpm.onlyBuiltDependencies`（pnpm 12 已不读该字段，会打印 warning 后失败）。改完用干净目录验证 `pnpm install --frozen-lockfile` 退出码为 0。
+2. **Electron 不必下载**：无头 runner 设 `ELECTRON_SKIP_BINARY_DOWNLOAD=1`，单测不需要二进制。
+3. **runner 的 shell 与本地不同**：windows-latest 用 PowerShell，行尾/引号与 bash 不同；workflow 里每条命令都要能本地原样跑通，YAML 语法错误只有推上去才暴露，所以宁可少写复杂内联脚本、多用 `node --run <script>`。
+
+再查文档内链（相对链接全部 `Test-Path` 为真）与 `npm pack --dry-run` 的文件清单（`--cache <工作区内路径>` 可绕过沙箱缓存限制）。
+
+**脚本化改写文档后必须验编码**：PowerShell 的 `Set-Content -Encoding utf8` 在 Windows PowerShell 5.1 下会写 BOM，且 `Get-Content` 默认按 ANSI 解码，UTF-8 文档会被"二次编码"成乱码。检出手法：改完用 `grep` 搜一个已知中文子串（如"占位符"），搜不到就是坏文件；同时确认首字节不是 `EF BB BF`。修法：用 Node（`fs.readFileSync(p,'utf8')` / `fs.writeFileSync(p,t,'utf8')`）或编辑器重写，不要用 PowerShell 管道改 UTF-8 文本。
+
+## 6. 建仓 / 推送 / 打 tag / 发 Release
 
 ```bash
-node scripts/gh-api.mjs create-repo --name <repo> --description "<涓€鍙ヨ瘽>" --topics dsh,dsh-plugin
+node scripts/gh-api.mjs create-repo --name <repo> --description "<一句话>" --topics dsh,dsh-plugin
 ```
 
-鎺ㄩ€佺粺涓€璧?`push.mjs`锛圱LS銆乼oken 澶淬€佹帰娴嬨€侀噸璇曘€佸洖璇绘牎楠岄兘鍦ㄩ噷闈紱token 涓嶈繘 URL锛夛細
+推送统一走 `push.mjs`（TLS、token 头、探测、重试、回读校验都在里面；token 不进 URL）：
 
 ```bash
 node scripts/push.mjs --repo <owner>/<repo> --ref main:main
-node scripts/push.mjs --repo <owner>/<repo> --ref phase-0:phase-0 --lease phase-0:<old-sha>
+node scripts/push.mjs --repo <owner>/<repo> --ref phase-0:phase-0 --lease phase-0=<old-sha>
 node scripts/push.mjs --repo <owner>/<repo> --tag v1.0.0
 ```
 
-- 缃戠粶鍙楅檺鐜锛堝 github.com 闂存瓏鎬ц閲嶇疆锛変笅锛?*涓嶈鐢ㄨ８ `git ls-remote` 璇昏繙绔?*锛氭病鏈夎璇侀厤缃椂浼氬敜璧?GCM 娴忚鍣ㄧ櫥褰曞苟鎸傝捣锛岀暀涓嬪兊杩涚▼銆傝杩滅涓€寰嬬敤 `gh-api.mjs repo-info / branches`锛涙帹閫佸悗鐨勫洖璇荤敱 `push.mjs` 鐢ㄥ悓涓€濂楄璇?env 瀹屾垚銆?- 鍙湁杩滅鏄湰鍦板巻鍙茬殑绁栧厛鏃舵墠鍏佽蹇繘鎺ㄩ€侊紱鍘嗗彶琚噸鍐欐垨涓庤繙绔棤鍏虫椂鐢?`--lease`锛堢瓑浠蜂簬 `--force-with-lease`锛夛紝涓嶈鐩叉帹銆?- **tag 蹇呴』鍦?CI 缁夸箣鍚庢墦**銆傛彁鍓嶆墦 tag 鍐嶇孩锛屽氨寰楃Щ鍔?tag 鎴栬ˉ鍙戠増鏈紱`vX.Y.Z` 鍙戝嚭鍚庝笉鏀广€?
-Release 姝ｆ枃缁撴瀯锛堢敤 REST 寤猴紝涓嶄緷璧?gh锛夛細涓€鍙ヨ瘽瀹氫綅 鈫?瀹夎鍛戒护 鈫?绐佸嚭閲嶇偣鐨?Highlights 鈫?Privacy 鎽樿 鈫?鍏煎鎬ц〃 鈫?鏍￠獙锛坱ag 鎸囧悜鐨?commit SHA + `git ls-remote --tags` 鍛戒护锛夆啋 鏂囨。绱㈠紩 鈫?鍏嶈矗澹版槑銆?
-楠ㄦ灦瑙?`templates/release-body.md`锛沗create-release` 涓?`create-repo` 閮芥敮鎸?`--dry-run` 鍏堢湅 payload銆俁elease 姝ｆ枃閲岀殑 commit 鐭?SHA 瑕佷笌 tag 瀹為檯鎸囧悜涓€鑷达紝鍙戝竷鍚庢牳瀵广€?
-## 6.5 鍙戝竷鍒板凡鏈変粨搴擄紙蹇収 / 闀滃儚瀵硅处锛?
-宸叉湁浠撳簱鏇存柊蹇収鏃讹紝鍏堣鍐嶆敼锛?
-1. 璇昏繙绔幇鐘讹細`repo-info` + `branches` + 杩滅 README/tree锛岀‘璁や富绾垮唴瀹逛笌鍒嗘敮娓呭崟銆?2. 鑻ユ湰鍦版湁"鏁寸悊闀滃儚"鐩綍锛堝彂甯冪増鏂囨。 + 寮€鍙戞爲浠ｇ爜锛夛紝鍏堢敤 `compare-trees` 褰掍竴鍖栧姣旓紝**涓嶈鐢?SHA-256 鐩存帴姣?*鈥斺€擟RLF/LF 浼氳鎵€鏈夋枃浠堕兘鏄剧ず涓嶅悓锛?
+- 网络受限环境（如 github.com 间歇性被重置）下，**不要用裸 `git ls-remote` 读远端**：没有认证配置时会唤起 GCM 浏览器登录并挂起，留下僵进程。读远端一律用 `gh-api.mjs repo-info / branches`；推送后的回读由 `push.mjs` 用同一套认证 env 完成。
+- 只有远端是本地历史的祖先时才允许快进推送；历史被重写或与远端无关时用 `--lease`（等价于 `--force-with-lease`），不要盲推。
+- **tag 必须在 CI 绿之后打**。提前打 tag 再红，就得移动 tag 或补发版本；`vX.Y.Z` 发出后不改。
+
+Release 正文结构（用 REST 建，不依赖 gh）：一句话定位 → 安装命令 → 突出重点的 Highlights → Privacy 摘要 → 兼容性表 → 校验（tag 指向的 commit SHA + `git ls-remote --tags` 命令）→ 文档索引 → 免责声明。
+
+骨架见 `templates/release-body.md`；`create-release` 与 `create-repo` 都支持 `--dry-run` 先看 payload。Release 正文里的 commit 短 SHA 要与 tag 实际指向一致，发布后核对。
+
+## 6.5 发布到已有仓库（快照 / 镜像对账）
+
+已有仓库更新快照时，先读再改：
+
+1. 读远端现状：`repo-info` + `branches` + 远端 README/tree，确认主线内容与分支清单。
+2. 若本地有"整理镜像"目录（发布版文档 + 开发树代码），先用 `compare-trees` 归一化对比，**不要用 SHA-256 直接比**——CRLF/LF 会让所有文件都显示不同：
+
    ```bash
    node scripts/compare-trees.mjs <dev-tree> <mirror> --exclude node_modules,dist,local-data
    ```
 
-   缁撴灉閲?`only in a/b` 鏄泦鍚堝樊寮傦紝`text differs` 鎵嶆槸鍐呭宸紓銆傚喅瀹氬摢涓€渚ф槸鏉冨▉锛氶€氬父浠ｇ爜鐢ㄥ紑鍙戞爲鏈€鏂扮増锛屾枃妗ｇ敤闀滃儚閲岀殑鏁寸悊鐗堬紙鍙兘宸茶劚鏁?淇锛夈€?3. 鍚堝苟鏃?*澶嶅埗瀛愰」鑰屼笉鏄鍒剁洰褰?*锛歚Copy-Item <src>\assets <dst>\assets -Recurse` 浼氱敓鎴?`dst\assets\assets`锛涘厛 `mkdir` 鍐?`Copy-ChildItem`锛屾垨鐩存帴 `robocopy <src> <dst> /E /XD ...`銆傚悎骞跺悗璺戜竴娆?`compare-trees` 纭娌℃湁宓屽鐩綍鍜屾剰澶栬鐩栥€?4. 鎺ㄩ€佺瓥鐣ワ細杩滅鏄鍏?鈫?蹇繘锛坄--ref main:main`锛夛紱鍚﹀垯 `--lease`銆?5. 椤烘墜娓呯悊鎷煎啓娈嬬暀鍒嗘敮锛沺ublic/private 鍙鎬у睘浜庣敤鎴峰喅绛栵紝涓嶈椤烘墜鏀广€?
-## 7. 鐩?CI 鍒扮豢
+   结果里 `only in a/b` 是集合差异，`text differs` 才是内容差异。决定哪一侧是权威：通常代码用开发树最新版，文档用镜像里的整理版（可能已脱敏/修正）。
+3. 合并时**复制子项而不是复制目录**：`Copy-Item <src>\assets <dst>\assets -Recurse` 会生成 `dst\assets\assets`；先 `mkdir` 再逐个复制子项，或直接 `robocopy <src> <dst> /E /XD ...`。合并后跑一次 `compare-trees` 确认没有嵌套目录和意外覆盖。
+4. 推送策略：远端是祖先 → 快进（`--ref main:main`）；否则 `--lease`。
+5. 顺手清理拼写残留分支；public/private 可见性属于用户决策，不要顺手改。
+
+## 7. 盯 CI 到绿
 
 ```bash
-node scripts/gh-api.mjs watch-ci --repo <owner>/<repo> --sha <7浣嶇煭SHA>
+node scripts/gh-api.mjs watch-ci --repo <owner>/<repo> --sha <7位短SHA>
 ```
 
-澶辫触鏃惰剼鏈細鐩存帴鎵撳嵃澶辫触姝ラ涓庢柇瑷€鎽樿锛堝唴閮ㄨ蛋 `GET /actions/jobs/{id}/logs`锛夈€?*CI 澶辫触涓嶄竴瀹氭槸娴嬭瘯鍐欓敊**锛氱湡瀹炴渚嬫槸闈?Linux 涓婄殑 `chmod` 鏂█鎶撳埌"`appendFile` 鐨?mode 鍙湪鍒涘缓鏃剁敓鏁?鐨勪骇鍝佺己闄凤紝浠ュ強闈?CI 鐨?frozen-lockfile 瀹夎鎶撳埌 pnpm 12 瀹℃壒缂哄け銆傚垽鏂師鍒欙細娴嬭瘯鏂█鐨勬槸鏂囨。鎵胯 鈬?鏀瑰疄鐜帮紱瀹夎/鐜绫诲け璐?鈬?鏀归厤缃苟鏈湴澶嶇幇銆?
-淇鍚庣殑涓ょ鏀跺熬锛?
-- **浠撳簱杩樻病浜?clone** 鈬?琛ヤ竴涓彁浜ゃ€佹帹閫侊紝`git tag -f` 鍚?`git push --force refs/tags/vX.Y.Z`锛屽苟鐢?`patch-release --replace-sha "<鏃? <鏂?"` 鍚屾姝ｆ枃锛?- **tag 宸茶鍒汉鎷夊彇/寮曠敤** 鈬?涓嶅姩鏃?tag锛屾敼鍙?`vX.Y.Z+1`銆?
-CI 绛夊緟鏈熼棿鍙互骞惰鍋氱嫭绔嬪伐浣滐紙渚嬪鍙︿竴鏉″垎鏀殑鍘嗗彶鑴辨晱锛夛紝浣嗘瘡鏉℃帹閫佷粛瑕佸崟鐙牳瀵广€?
-## 8. 鏀跺熬
+失败时脚本会直接打印失败步骤与断言摘要（内部走 `GET /actions/jobs/{id}/logs`）。**CI 失败不一定是测试写错**：真实案例是靠 Linux 上的 `chmod` 断言抓到"`appendFile` 的 mode 只在创建时生效"的产品缺陷，以及靠 CI 的 frozen-lockfile 安装抓到 pnpm 12 审批缺失。判断原则：测试断言的是文档承诺 ⇒ 改实现；安装/环境类失败 ⇒ 改配置并本地复现。
 
-- `node scripts/gh-api.mjs verify --repo <owner>/<repo> --badges <url>` 涓€娆＄湅瀹岄粯璁ゅ垎鏀€丷EADME 棣栬涓?mojibake銆乼ag鈫抍ommit 鏄犲皠銆丷elease 姝ｆ枃闀垮害涓庨琛屻€佸窘绔犵姸鎬併€俁EADME 璧?REST `/readme` 璇诲彇锛沗raw.githubusercontent.com` 鍦ㄥ彈闄愮綉缁滀笅鍙兘杩斿洖 404锛屼笉鑳藉綋浣滀粨搴撻棶棰樸€?- 鎻愰啋鐢ㄦ埛**鎾ら攢骞堕噸鍙?PAT**锛堝鏋滃畠杩涜繃鑱婂ぉ璁板綍锛夛紝涓嬫鍙戝竷鍐嶅彇銆?- 娓呯悊涓存椂 worktree銆乣refs/original/*`銆佹壂鎻忓憡璀﹁緭鍑恒€乣rules.json` 鑽夌銆?
-## 甯歌鍧?
-| 鍧?| 鍚庢灉 | 鍋氭硶 |
+修复后的两种收尾：
+
+- **仓库还没人 clone** ⇒ 补一个提交、推送，`git tag -f` 后 `git push --force refs/tags/vX.Y.Z`，并用 `patch-release --replace-sha "<旧> <新>"` 同步正文；
+- **tag 已被别人拉取/引用** ⇒ 不动旧 tag，改发 `vX.Y.Z+1`。
+
+CI 等待期间可以并行做独立工作（例如另一条分支的历史脱敏），但每条推送仍要单独核对。
+
+## 8. 收尾
+
+- `node scripts/gh-api.mjs verify --repo <owner>/<repo> --badges <url>` 一次看完默认分支、README 首行与 mojibake、tag→commit 映射、Release 正文长度与首行、徽章状态。README 走 REST `/readme` 读取；`raw.githubusercontent.com` 在受限网络下可能返回 404，不能当作仓库问题。
+- 提醒用户**撤销并重发 PAT**（如果它进过聊天记录），下次发布再取。
+- 清理临时 worktree、`refs/original/*`、扫描告警输出、`rules.json` 草稿。
+
+## 常见坑
+
+| 坑 | 后果 | 做法 |
 | --- | --- | --- |
-| 鎶?token 鍐欒繘 remote URL | 娉勯湶鍦?`.git/config` 涓庢棩蹇?| 鐢?`push.mjs` 鐨?`http.extraHeader`锛宼oken 鍙粠 `GH_TOKEN` 璇?|
-| 鍘讳細璇濈紦瀛?鍑嵁搴撶炕 token | 鍑嵁澶氬鍒朵竴浠斤紝涓旀潵婧愪笉鍙帶 | 鐩存帴鍚戠敤鎴疯锛岀敤瀹岃疆鎹?|
-| 瑁?`git ls-remote` 璇昏繙绔?| GCM 鍞よ捣娴忚鍣ㄧ櫥褰曞苟鎸傝捣锛岀暀鍍佃繘绋?| 杩滅璇诲彇璧?`gh-api.mjs`锛涙帹閫佸悗鍥炶鐢?`push.mjs` 瀹屾垚 |
-| `git add -A` 鎴?`git commit` 涓嶅甫璺緞 | 鍗疯繘鍏朵粬浼氳瘽宸叉殏瀛樼殑鏂囦欢 | 鎻愪氦鍓嶇湅 `git diff --cached --name-only`锛屽彂甯冨垎鏀敤 `staged-check` |
-| `git reset --hard` | 鍥炴粴鍒汉鏈彁浜ゆ敼鍔紝涓嶅彲鎭㈠ | 鍙厑璁?`--mixed`锛屾垨鍙﹀紑 worktree |
-| 鎶婄洰褰曞鍒惰繘宸插瓨鍦ㄧ殑鍚屽悕鐩綍 | `<dst>\assets\assets`銆乣src\src` 宓屽锛岀櫧鍚嶅崟涓庢壂鎻忛兘澶辩湡 | 澶嶅埗瀛愰」锛坄Get-ChildItem <src>\dir | Copy-Item -Destination <dst>\dir`锛夋垨 robocopy |
-| 鐢?SHA-256 鐩存帴瀵规瘮涓ゆ５鏍?| 琛屽熬宸紓璁╂墍鏈夋枃浠堕兘"涓嶅悓"锛岃鍒ら暅鍍?| 鐢?`compare-trees.mjs`锛堝綊涓€鍖?EOL/BOM锛?|
-| 鑴辨晱鍗犱綅绗︿粛鏄湰鏈哄舰鎬?| 鎵弿鐓ф牱绾紝鍘嗗彶閲嶅啓杩斿伐 | 鐢?`<repo>`/`<workspace>`/`<user>`锛屽厛 dry-run 鎵爜 |
-| PowerShell 璇诲彇/鍐欏叆 UTF-8 | `Get-Content` 榛樿缂栫爜瀵艰嚧涔辩爜璇垽锛沗Set-Content -Encoding utf8` 鍦ㄩ儴鍒嗙増鏈啓 BOM锛孻AML 瑙ｆ瀽澶辫触 | 璇绘枃浠剁敤 `read` 宸ュ叿鎴?`-Encoding utf8`锛涘啓 YAML/JSON 鐢ㄦ棤 BOM 鍐欏叆 |
-| `$PID`銆乣$HOME` 绛夎嚜鍔ㄥ彉閲?| 璧嬪€兼姤"鍙鍙橀噺" | 鎹釜鍙橀噺鍚嶏紙`$procId`锛?|
-| 娌欑鍐?`node --test` | `spawn EPERM` | 鍔?`--test-isolation=none` |
-| 娌欑鍐?HTTPS 璁块棶 GitHub | `SEC_E_NO_CREDENTIALS` | `push.mjs` 鑷姩鐢?`http.sslBackend=openssl` + Git 鑷甫 ca-bundle |
-| 鍏堟帹 CI 鍐嶉獙璇佸懡浠?| CI 杩炵孩澶氳疆锛岀櫧鐧界瓑寰?| 鏈湴璺?`pnpm install --frozen-lockfile` + 鍏ㄩ儴 job 鍛戒护 |
-| pnpm 12 蹇界暐 build 瀹℃壒 | `ERR_PNPM_IGNORED_BUILDS` | `pnpm-workspace.yaml` 鐨?`allowBuilds`锛屼笉鏄?package.json 鐨?`pnpm` 瀛楁 |
-| tag 鍏堜簬 CI | 瑕佺Щ鍔?tag 鎴栬ˉ鐗堟湰 | 缁夸簡鍐嶆墦 tag锛宼ag 鍙戝竷鍚庝笉鏀?|
-| README 鍏堜簬浠ｇ爜鍐欏畬 | 鍏紑浠撳簱澹扮О鐨勫姛鑳藉疄闄呬笉瀛樺湪 | 鍙戝竷鍓嶉€愭潯鍦ㄦ簮鐮侀噷鏍稿 |
-| 浜х墿鐩綍锛坙ib/dist锛夊叆搴撲絾 CI 涓嶆牎楠?| 婧愮爜涓庝骇鐗╂紓绉?| CI 鍔?`git status --porcelain -- <dir>` 鏂█ |
+| 把 token 写进 remote URL | 泄露在 `.git/config` 与日志 | 用 `push.mjs` 的 `http.extraHeader`，token 只从 `GH_TOKEN` 读 |
+| 去会话缓存/凭据库翻 token | 凭据多复制一份，且来源不可控 | 直接向用户要，用完轮换 |
+| 裸 `git ls-remote` 读远端 | GCM 唤起浏览器登录并挂起，留僵进程 | 远端读取走 `gh-api.mjs`；推送后回读由 `push.mjs` 完成 |
+| `git add -A` 或 `git commit` 不带路径 | 卷进其他会话已暂存的文件 | 提交前看 `git diff --cached --name-only`，发布分支用 `staged-check` |
+| `git reset --hard` | 回滚别人未提交改动，不可恢复 | 只允许 `--mixed`，或另开 worktree |
+| 把目录复制进已存在的同名目录 | `<dst>\assets\assets`、`src\src` 嵌套，白名单与扫描都失真 | 复制子项（`Get-ChildItem <src>\dir \| Copy-Item -Destination <dst>\dir`）或 robocopy |
+| 用 SHA-256 直接对比两棵树 | 行尾差异让所有文件都"不同"，误判镜像 | 用 `compare-trees.mjs`（归一化 EOL/BOM） |
+| 脱敏占位符仍是本机形态 | 扫描照样红，历史重写返工 | 用 `<repo>`/`<workspace>`/`<user>`，先 dry-run 扫码 |
+| PowerShell 读写 UTF-8 文档 | `Get-Content` 按 ANSI 解码导致"二次编码"乱码，`Set-Content -Encoding utf8` 写 BOM；SKILL 的 frontmatter 若被 BOM 破坏，DSH 会直接把技能从目录里摘掉 | 改文档用 Node/编辑器重写；改完 `grep` 一个已知中文子串并检查首字节不是 `EF BB BF` |
+| `$PID`、`$HOME` 等自动变量 | 赋值报"只读变量" | 换个变量名（`$procId`） |
+| 沙箱内 `node --test` | `spawn EPERM` | 加 `--test-isolation=none` |
+| 沙箱内 HTTPS 访问 GitHub | `SEC_E_NO_CREDENTIALS` | `push.mjs` 自动用 `http.sslBackend=openssl` + Git 自带 ca-bundle |
+| 先推 CI 再验证命令 | CI 连红多轮，白白等待 | 本地跑 `pnpm install --frozen-lockfile` + 全部 job 命令 |
+| pnpm 12 忽略 build 审批 | `ERR_PNPM_IGNORED_BUILDS` | `pnpm-workspace.yaml` 的 `allowBuilds`，不是 package.json 的 `pnpm` 字段 |
+| tag 先于 CI | 要移动 tag 或补版本 | 绿了再打 tag，tag 发布后不改 |
+| README 先于代码写完 | 公开仓库声称的功能实际不存在 | 发布前逐条在源码里核对 |
+| 产物目录（lib/dist）入库但 CI 不校验 | 源码与产物漂移 | CI 加 `git status --porcelain -- <dir>` 断言 |
