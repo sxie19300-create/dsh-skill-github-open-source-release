@@ -28,7 +28,7 @@ that run.
   files whose content actually differs.
 - **`gh-api.mjs branches` and `delete-branch`** 鈥?list branches with SHAs and delete typo/stale
   branches, refusing the default/trunk branch, protected branches, and any call without `--yes`.
-- Tests for all four scripts (60 total).
+- Tests for all four scripts (61 total).
 
 ### Changed
 

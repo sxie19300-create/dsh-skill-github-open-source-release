@@ -6,7 +6,7 @@
 Take a local repository to a GitHub release 閳?without `gh`, and without accidentally publishing a token, a home directory, or a colleague's name.
 
 [![license](https://img.shields.io/badge/license-MIT-green.svg)](LICENSE)
-[![tests](https://img.shields.io/badge/tests-60%20passing-brightgreen.svg)](#development)
+[![tests](https://img.shields.io/badge/tests-61%20passing-brightgreen.svg)](#development)
 [![node](https://img.shields.io/badge/node-%3E%3D22-informational.svg)](#requirements)
 [![CI](https://github.com/sxie19300-create/dsh-skill-github-open-source-release/actions/workflows/ci.yml/badge.svg)](https://github.com/sxie19300-create/dsh-skill-github-open-source-release/actions/workflows/ci.yml)
 
