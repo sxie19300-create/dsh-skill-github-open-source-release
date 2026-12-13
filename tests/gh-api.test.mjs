@@ -7,6 +7,7 @@ import {
   requireRepo,
   repoPayload,
   releasePayload,
+  requireDeletableBranch,
   commands,
   HELP,
   UsageError,
@@ -64,9 +65,16 @@ test('carries an optional target commit', () => {
 
 test('exposes every documented command', () => {
   assert.deepEqual(Object.keys(commands).sort(), [
-    'create-release', 'create-repo', 'patch-release', 'repo-info',
-    'set-topics', 'verify', 'watch-ci', 'whoami',
+    'branches', 'create-release', 'create-repo', 'delete-branch', 'patch-release',
+    'repo-info', 'set-topics', 'verify', 'watch-ci', 'whoami',
   ])
+})
+
+test('refuses to delete the default or a trunk branch', () => {
+  assert.equal(requireDeletableBranch('phase-0', 'main'), 'phase-0')
+  assert.throws(() => requireDeletableBranch('main', 'main'), UsageError)
+  assert.throws(() => requireDeletableBranch('master', 'develop'), UsageError)
+  assert.throws(() => requireDeletableBranch(undefined, 'main'), UsageError)
 })
 
 test('help mentions the token contract', () => {

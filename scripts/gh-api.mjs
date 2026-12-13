@@ -14,6 +14,8 @@
  *   node gh-api.mjs patch-release   --repo owner/name --tag v1.0.0 [--body-file body.md] [--replace-sha "old new"]
  *   node gh-api.mjs watch-ci        --repo owner/name [--sha 1234abc] [--timeout-min 15]
  *   node gh-api.mjs verify          --repo owner/name [--badges url,url]
+ *   node gh-api.mjs branches        --repo owner/name
+ *   node gh-api.mjs delete-branch   --repo owner/name --branch name --yes
  *
  * Exit codes: 0 success, 1 failure, 2 usage error or missing token.
  */
@@ -27,10 +29,10 @@ export const API = 'https://api.github.com'
 /** Thrown for caller mistakes; the CLI maps it to exit code 2. */
 export class UsageError extends Error {}
 
-const FLAGS = new Set(['help', 'private', 'draft', 'dry-run'])
+const FLAGS = new Set(['help', 'private', 'draft', 'dry-run', 'yes'])
 const KNOWN = new Set([
   'repo', 'name', 'description', 'topics', 'owner', 'tag', 'body-file', 'target',
-  'replace-sha', 'timeout-min', 'badges', 'sha',
+  'replace-sha', 'timeout-min', 'badges', 'sha', 'branch',
 ])
 
 /**
@@ -305,20 +307,66 @@ async function verify(args) {
   const branch = info.default_branch
   console.log(`repo:    ${info.html_url}`)
   console.log(`branch:  ${branch} | private: ${info.private} | topics: ${(info.topics ?? []).length}`)
-  const readme = await fetch(`https://raw.githubusercontent.com/${repo}/${branch}/README.md`)
-  const text = await readme.text()
+  // Read README through the REST API, not raw.githubusercontent.com: on a
+  // restricted network the raw host can answer 404 while the repository is fine,
+  // which once produced a false "README missing" warning.
+  const readme = await call('GET', `/repos/${repo}/readme`, { raw: true })
+  let text = ''
+  if (readme.ok) {
+    const payload = await readme.json()
+    text = Buffer.from(payload.content ?? '', payload.encoding === 'base64' ? 'base64' : 'utf8').toString('utf8')
+  }
   const firstLine = text.split('\n').find(l => l.trim().length > 0) ?? '(empty)'
   const mojibake = /鈥|鍙|锛|鐨|锟斤拷/.test(text)
-  console.log(`README:  ${readme.status} | first line: ${firstLine.slice(0, 60)} | mojibake: ${mojibake}`)
+  console.log(`README:  ${readme.ok ? 200 : readme.status} | first line: ${firstLine.slice(0, 60)} | mojibake: ${mojibake}`)
   if (mojibake) console.log('warning: README contains mojibake; check the file encoding before publishing')
   const tags = await call('GET', `/repos/${repo}/tags`)
-  console.log(`tags:    ${tags.map(t => t.name).join(', ') || '(none)'}`)
+  console.log(`tags:    ${tags.map(t => `${t.name}@${t.commit.sha.slice(0, 7)}`).join(', ') || '(none)'}`)
   const releases = await call('GET', `/repos/${repo}/releases?per_page=3`)
-  for (const release of releases) console.log(`release: ${release.tag_name} (${(release.body ?? '').length} body chars)`)
+  for (const release of releases) {
+    const body = release.body ?? ''
+    const line = body.split('\n').find(l => l.trim().length > 0) ?? ''
+    console.log(`release: ${release.tag_name} | ${body.length} body chars | first line: ${line.slice(0, 50)}`)
+  }
   for (const badge of topicsOf(args.badges)) {
     const response = await fetch(badge)
     console.log(`badge:   ${response.status} ${badge.slice(0, 70)}`)
   }
+}
+
+async function branches(args) {
+  const repo = requireRepo(args.repo)
+  const list = await call('GET', `/repos/${repo}/branches?per_page=100`)
+  for (const branch of list) {
+    console.log(`${String(branch.name).padEnd(40)} ${branch.commit.sha.slice(0, 7)} protected=${branch.protected === true}`)
+  }
+}
+
+const PROTECTED_NAMES = new Set(['main', 'master', 'trunk'])
+
+/**
+ * Validate a branch name that is about to be deleted; pure, used by tests.
+ * @param {unknown} name
+ * @param {string} defaultBranch
+ * @returns {string}
+ */
+export function requireDeletableBranch(name, defaultBranch) {
+  if (typeof name !== 'string' || name.length === 0) throw new UsageError('--branch is required')
+  if (name === defaultBranch || PROTECTED_NAMES.has(name)) {
+    throw new UsageError(`refusing to delete the default branch: ${name}`)
+  }
+  return name
+}
+
+async function deleteBranch(args) {
+  const repo = requireRepo(args.repo)
+  if (args.yes !== true) throw new UsageError('refusing to delete without --yes')
+  const info = await call('GET', `/repos/${repo}`)
+  const branch = requireDeletableBranch(args.branch, info.default_branch)
+  const detail = await call('GET', `/repos/${repo}/branches/${encodeURIComponent(branch)}`)
+  if (detail.protected === true) throw new UsageError(`branch is protected: ${branch}`)
+  await call('DELETE', `/repos/${repo}/git/refs/heads/${encodeURIComponent(branch)}`)
+  console.log(`deleted: ${branch} (was ${detail.commit.sha.slice(0, 7)})`)
 }
 
 export const commands = {
@@ -330,6 +378,8 @@ export const commands = {
   'patch-release': patchRelease,
   'watch-ci': watchCi,
   verify,
+  branches,
+  'delete-branch': deleteBranch,
 }
 
 export const HELP = `GitHub REST helper (no gh CLI).
@@ -342,6 +392,8 @@ export const HELP = `GitHub REST helper (no gh CLI).
   patch-release  --repo owner/name --tag v1.0.0 [--body-file body.md] [--replace-sha "old new"]
   watch-ci       --repo owner/name [--sha 1234abc] [--timeout-min 15]
   verify         --repo owner/name [--badges url,url]
+  branches       --repo owner/name
+  delete-branch  --repo owner/name --branch name --yes
 
 Token: set GH_TOKEN with repo + workflow scopes. It is never printed or persisted.`
 

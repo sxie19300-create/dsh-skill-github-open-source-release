@@ -89,9 +89,31 @@ export const RULES = [
 const SEVERITY_ORDER = { critical: 0, high: 1, medium: 2 }
 
 function isAllowed(line, match) {
-  if (ALLOWED.some(re => re.test(line))) return true
+  // Judge the *match*, not the whole line: a line that documents `<user>` in
+  // one place must not silence a real home path somewhere else on the same line.
+  if (ALLOWED.some(re => re.test(match))) return true
   // Fixtures that build a fake value at runtime never contain the full literal.
   return /placeholder|x{8,}|your[-_]token|test[-_]?(?:secret|key)/i.test(match)
+}
+
+/**
+ * An assignment whose right-hand side is a reference, not a literal.
+ *
+ * `apiKey = this.apiKeyProvider` is a variable name, not a leaked key, but the
+ * assignment heuristic used to flag it — the first real run reported it as a
+ * high finding and the workaround was renaming a local variable. Dotted chains,
+ * function calls and well-known environment prefixes are code, not secrets.
+ *
+ * @param {string} matchText full regex match, e.g. `apiKey = this.apiKeyProvider`
+ * @returns {boolean}
+ */
+export function isCodeExpression(matchText) {
+  const index = matchText.search(/[:=]/u)
+  const value = (index === -1 ? matchText : matchText.slice(index + 1)).trim()
+  if (/^(?:this|self|process|import|require|os|env|window|globalThis)\b/u.test(value)) return true
+  if (/^[A-Za-z_$][\w$]*(?:\.[A-Za-z_$][\w$]*)+$/u.test(value)) return true
+  if (/^[A-Za-z_$][\w$]*\s*\(/u.test(value)) return true
+  return false
 }
 
 /**
@@ -111,7 +133,8 @@ export function scanText(label, text, extraNames = []) {
       let match
       while ((match = rule.re.exec(line)) !== null) {
         const value = match[0]
-        if (!isAllowed(line, value)) {
+        const codeExpression = rule.id === 'assigned-secret' && isCodeExpression(value)
+        if (!codeExpression && !isAllowed(line, value)) {
           findings.push({ label, line: i + 1, id: rule.id, severity: rule.severity, value: value.slice(0, 80) })
         }
         if (match[0].length === 0) break
@@ -162,6 +185,9 @@ async function collect(dir, out, skips) {
   }
   for (const entry of entries) {
     const full = join(dir, entry.name)
+    // `.git` is a directory in a normal checkout but a *file* in a linked
+    // worktree; both are noise, and the file contains an absolute path.
+    if (entry.name === '.git') continue
     if (entry.isDirectory()) {
       // Explicit noise list only: hidden directories such as .aws/.ssh/.docker stay in scope.
       if (!SKIP_DIRS.has(entry.name)) await collect(full, out, skips)

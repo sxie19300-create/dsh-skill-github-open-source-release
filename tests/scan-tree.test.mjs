@@ -5,7 +5,7 @@ import { mkdtemp, mkdir, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 
-import { scanText, scanPath, isScannable, formatFindings } from '../scripts/scan-tree.mjs'
+import { scanText, scanPath, isScannable, formatFindings, isCodeExpression } from '../scripts/scan-tree.mjs'
 
 /**
  * Fixtures are assembled at runtime on purpose: writing a full token or a real
@@ -40,6 +40,16 @@ test('detects an assigned secret', () => {
   assert.ok(findings.some(f => f.id === 'assigned-secret'))
 })
 
+test('an assignment from a reference is code, not a leaked secret', () => {
+  // Real case: a local variable named apiKey triggered a HIGH finding and the
+  // workaround was renaming source code to satisfy the scanner.
+  assert.deepEqual(scanText('fixture.ts', 'const apiKey = this.apiKeyProvider'), [])
+  assert.deepEqual(scanText('fixture.ts', 'apiKey: process.env.DSH_API_KEY'), [])
+  assert.deepEqual(scanText('fixture.ts', 'secret = loadSecret()'), [])
+  assert.equal(isCodeExpression('apiKey = this.apiKeyProvider'), true)
+  assert.equal(isCodeExpression(secretLine), false)
+})
+
 test('accepts documented placeholders', () => {
   const text = [
     'storeDir: <DSH_HOME>/store-name',
@@ -49,6 +59,13 @@ test('accepts documented placeholders', () => {
     'url: http://127.0.0.1:49577',
   ].join('\n')
   assert.deepEqual(scanText('fixture.md', text), [])
+})
+
+test('a placeholder elsewhere on the line does not excuse a real home path', () => {
+  // Regression: the allowlist used to be line-scoped, so a line that mentioned
+  // `<user>` silently accepted a real home path next to it.
+  const line = `use <user> here but this one is real: ${windowsPath}`
+  assert.ok(scanText('fixture.md', line).some(f => f.id === 'windows-user-path'))
 })
 
 test('accepts runtime-built fixture markers', () => {
@@ -115,6 +132,15 @@ test('still skips .git, which is noise rather than content', async () => {
   await withTempDir(async dir => {
     await mkdir(join(dir, '.git'))
     await writeFile(join(dir, '.git', 'config'), `token = ${token}\n`, 'utf8')
+    const { findings } = await scanPath(dir)
+    assert.deepEqual(findings, [])
+  })
+})
+
+test('skips a .git file too: a linked worktree stores an absolute path there', async () => {
+  await withTempDir(async dir => {
+    await writeFile(join(dir, '.git'), `gitdir: ${windowsPath}\n`, 'utf8')
+    await writeFile(join(dir, 'clean.md'), '# fine\n', 'utf8')
     const { findings } = await scanPath(dir)
     assert.deepEqual(findings, [])
   })
